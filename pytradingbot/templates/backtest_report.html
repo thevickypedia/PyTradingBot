@@ -897,10 +897,11 @@
         const rowCls = result === 'WIN' ? 'win-row' : result === 'LOSS' ? 'loss-row' : '';
         const resCls = result === 'WIN' ? 'result-win' : result === 'LOSS' ? 'result-loss' : 'fwd-neu';
         const resIcon = result === 'WIN' ? '✅ WIN' : result === 'LOSS' ? '❌ LOSS' : '⏳ OPEN';
+        const tickerHyperlink = "{{ ticker_hyperlink_template }}".replace("{ticker}", row.Ticker);
 
         return `<tr class="${rowCls}">
     <td style="color:var(--text-dim)">${row.Date}</td>
-    <td class="ticker-cell">${row.Ticker}</td>
+    <td class="ticker-cell"><a href="${tickerHyperlink}" target="_blank">${row.Ticker}</a></td>
     <td><span class="score-cell ${scoreCls(row.Score)}">${row.Score}</span></td>
     <td>${sigBadge(row.TD_Signal)}</td>
     <td style="color:${row.TD_Trend==='UPTREND'?'var(--buy)':row.TD_Trend==='DOWNTREND'?'var(--sell)':'var(--warn)'}">${row.TD_Trend}</td>

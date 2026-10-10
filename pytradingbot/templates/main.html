@@ -792,11 +792,12 @@
         const rowClass = isStrongBuy(row) ? 'strong-buy-row' :
                 isStrongSell(row) ? 'strong-sell-row' : '';
         const pct = Math.abs(row.Change) < 2 ? row.Change * 100 : row.Change;
+        const tickerHyperlink = "{{ ticker_hyperlink_template }}".replace("{ticker}", row.Ticker);
 
         return `
   <tr class="${rowClass}">
     <td><span class="source-badge ${row.Source==='Manual'?'manual':''}">${row.Source}</span></td>
-    <td class="ticker-cell"><a href="https://finance.yahoo.com/quote/${row.Ticker}" target="_blank">${row.Ticker}</a></td>
+    <td class="ticker-cell"><a href="${tickerHyperlink}" target="_blank">${row.Ticker}</a></td>
     <td class="price-cell">$${Number(row.Price).toFixed(2)}</td>
     <td>${fmtChange(row.Change)}</td>
     <td>${fmtVol(row.Volume)}</td>

@@ -84,6 +84,10 @@ class EnvConfig(PydanticEnvConfig):
     port: PositiveInt = 8080
     tz: ZoneInfo | tzinfo = datetime.now().astimezone().tzinfo or ZoneInfo("UTC")
     log_level: LogLevel = LogLevel(LogLevel.INFO)
+    ticker_hyperlink_template: str = Field(
+        "https://finance.yahoo.com/quote/{ticker}/",
+        pattern=r"^https?://.+/\{ticker\}/?$",
+    )
 
     data_dir: NewPath | DirectoryPath = pathlib.Path("data")
     logs_dir: NewPath | DirectoryPath = pathlib.Path("logs")

@@ -401,6 +401,7 @@ def generate_html(df: pd.DataFrame) -> None:
     # ── Render ──────────────────────────────────────────────────────────────
     template = jinja_env.get_template("backtest_report.html")
     html = template.render(
+        ticker_hyperlink_template=env.ticker_hyperlink_template,
         SUMMARY_STATS=json.dumps(summary_stats_flipped),
         BUCKET_DATA=json.dumps(bucket_data),
         BT_DATA=json.dumps(bt_data),

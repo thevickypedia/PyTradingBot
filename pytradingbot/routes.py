@@ -243,6 +243,7 @@ def _render(
         "cooldown_remaining": _cooldown_remaining(request),
         "cooldown_seconds": env.scan_cooldown_seconds,
         "current_version": current_version,
+        "ticker_hyperlink_template": env.ticker_hyperlink_template,
         "pkg_version": version.__version__,
     }
 

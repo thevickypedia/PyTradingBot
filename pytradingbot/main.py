@@ -9,7 +9,7 @@ from finvizfinance.screener.overview import Overview
 from finvizfinance.screener.technical import Technical
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from pytradingbot.constants import LOGGER, config
+from pytradingbot.constants import LOGGER, config, env
 from pytradingbot.resilience import (
     FINVIZ_OVERVIEW,
     FINVIZ_TECHNICAL,
@@ -553,7 +553,10 @@ def builder(filepath: str | None = None, filters: dict | None = None, use_templa
                 if use_template:
                     # ── Render ──────────────────────────────────────────────────────────────
                     template = jinja_env.get_template("main.html")
-                    html = template.render(RAW_DATA=final_df.to_json(orient="records"))
+                    html = template.render(
+                        RAW_DATA=final_df.to_json(orient="records"),
+                        ticker_hyperlink_template=env.ticker_hyperlink_template,
+                    )
                     with open(filepath, "w") as fh:
                         fh.write(html)
                 else:
