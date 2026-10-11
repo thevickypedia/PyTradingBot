@@ -10,10 +10,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from pytradingbot import storage, version
+from pytradingbot import version
+from pytradingbot.api import main
 from pytradingbot.constants import LOGGER, ScanStatus, config, env
-from pytradingbot.main import builder, get_signals, jsonify_scan_data
-from pytradingbot.telegram import send_telegram_message
+from pytradingbot.pool import storage, telegram
 
 
 class ScanRequest(BaseModel):
@@ -300,11 +300,11 @@ async def run_scan_job(app: FastAPI, filters: dict, source: str = "manual", bypa
         """Run background scan and update app state when it finishes."""
         try:
             LOGGER.debug("Background scan task started for source: %s", source)
-            df = await asyncio.to_thread(builder, filters=filters)
+            df = await asyncio.to_thread(main.builder, filters=filters)
             ts = datetime.now(env.tz).strftime("%Y-%m-%d %H:%M:%S %Z")
 
             LOGGER.debug("Getting signals for %s scan completed with %d records.", source, len(df))
-            buy, sell, fallback = get_signals(df)
+            buy, sell, fallback = main.get_signals(df)
             if fallback:
                 LOGGER.info("No strong signals found.")
             else:
@@ -316,9 +316,9 @@ async def run_scan_job(app: FastAPI, filters: dict, source: str = "manual", bypa
                     sell.iloc[0]["Ticker"] if not sell.empty else "N/A",
                     sell.iloc[0]["Score"] if not sell.empty else "N/A",
                 )
-                await send_telegram_message(message)
+                await telegram.send_telegram_message(message)
 
-            data = jsonify_scan_data(df)
+            data = main.jsonify_scan_data(df)
             storage.save_scan(ts, data)
 
             app.state.scan_data = data

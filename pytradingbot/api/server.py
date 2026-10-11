@@ -3,7 +3,7 @@ import pathlib
 
 import uvicorn
 
-from pytradingbot.api import app
+from pytradingbot.api import api
 from pytradingbot.constants import env
 
 
@@ -26,5 +26,5 @@ def start() -> None:
     uvicorn.run(
         host=env.host,
         port=env.port,
-        app=f"{module_name.parent.stem}.{module_name.stem}:{app.__name__}",
+        app=f"{module_name.parent.parent.stem}.{module_name.parent.stem}.{module_name.parent.stem}:{api.app.__name__}",
     )

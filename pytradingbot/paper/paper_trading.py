@@ -47,10 +47,10 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
-from pytradingbot import paper_storage, storage
+from pytradingbot.api import main
 from pytradingbot.constants import LOGGER, env
-from pytradingbot.main import get_candle_signal
-from pytradingbot.resilience import fast_price, fetch_ohlcv
+from pytradingbot.paper import paper_storage
+from pytradingbot.pool import resilience, storage
 
 # --------------------------------------------------------------------------- #
 # Risk configuration
@@ -119,7 +119,6 @@ def _ts() -> str:
     return _now().strftime("%Y-%m-%d %H:%M:%S %Z")
 
 
-# noinspection bad-argument-type,bad-return,unresolved-references
 class PaperTradingEngine:
     """Async background engine that simulates trades from pytradingbot scan signals.
 
@@ -191,6 +190,7 @@ class PaperTradingEngine:
         self._positions = {}
         self._stop_event.clear()
 
+        # noinspection bad-argument-type
         paper_storage.save_session(self._session)
         LOGGER.info(
             "Paper session %s started. risk=%d duration=%dd capital=%.2f",
@@ -200,6 +200,7 @@ class PaperTradingEngine:
             capital,
         )
         self._task = asyncio.create_task(self._run_loop())
+        # noinspection bad-return
         return self._session
 
     async def stop_session(self) -> None:
@@ -351,7 +352,7 @@ class PaperTradingEngine:
                     LOGGER.info("Paper: %s skipped — live RSI %.1f out of range.", ticker, fresh_rsi)
                     continue
 
-                fresh_signal = await asyncio.to_thread(get_candle_signal, ticker)
+                fresh_signal = await asyncio.to_thread(main.get_candle_signal, ticker)
                 if str(fresh_signal.get("TD_Signal", "")) not in ["STRONG BUY", "BUY"]:
                     LOGGER.info("Paper: %s skipped — fresh candle is %s.", ticker, fresh_signal.get("TD_Signal"))
                     continue
@@ -380,6 +381,7 @@ class PaperTradingEngine:
             "entry_time": _now().isoformat(),
             "scan_score": score,
         }
+        # noinspection unresolved-references
         paper_storage.save_trade(
             {
                 "session_id": self._session["id"],
@@ -403,6 +405,7 @@ class PaperTradingEngine:
         value = price * pos["shares"]
         pnl = value - pos["entry_value"]
         self._available_capital += value
+        # noinspection unresolved-references
         paper_storage.save_trade(
             {
                 "session_id": self._session["id"],
@@ -427,12 +430,12 @@ class PaperTradingEngine:
 
     @staticmethod
     def _get_live_price(ticker: str) -> float:
-        return fast_price(ticker)
+        return resilience.fast_price(ticker)
 
     @staticmethod
     def _get_live_rsi(ticker: str, period: int = 14) -> Optional[float]:
         try:
-            hist = fetch_ohlcv(ticker, history=True, period="30d", interval="1d")
+            hist = resilience.fetch_ohlcv(ticker, history=True, period="30d", interval="1d")
             if hist.empty or len(hist) < period + 1:
                 return None
             delta = hist["Close"].diff()

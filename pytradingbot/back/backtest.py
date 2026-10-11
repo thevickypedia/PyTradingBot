@@ -8,16 +8,9 @@ from typing import List, Tuple
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from pytradingbot.api import main
 from pytradingbot.constants import LOGGER, env
-from pytradingbot.main import (
-    compute_atr,
-    compute_trade_levels,
-    get_candle_signal,
-    jinja_env,
-    normalize_change,
-    score_stock,
-)
-from pytradingbot.resilience import fetch_ohlcv
+from pytradingbot.pool import resilience
 
 # ---------------- CONFIG ----------------
 TODAY = datetime.now(env.tz)
@@ -45,7 +38,7 @@ def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
     """Compute RSI, true ATR, Change, EMA and SMA indicators on a daily OHLCV DataFrame."""
     df = df.copy()
     df["RSI"] = compute_rsi(df["Close"])
-    df["ATR"] = compute_atr(df)  # Wilder's True Range ATR from main.py
+    df["ATR"] = main.compute_atr(df)  # Wilder's True Range ATR from main.py
     df["Change"] = df["Close"].pct_change() * 100
     df["EMA9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA21"] = df["Close"].ewm(span=21, adjust=False).mean()
@@ -82,7 +75,7 @@ def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
             if len(window) < 21:
                 continue
 
-            signal = get_candle_signal(df=window)
+            signal = main.get_candle_signal(df=window)
             row["TD_Signal"] = signal["TD_Signal"]
             row["TD_Trend"] = signal["TD_Trend"]
             row["YF_Signal"] = signal["YF_Signal"]
@@ -100,10 +93,10 @@ def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
             row["SMA50"] = ema200
 
             row["Date"] = df.index[idx].strftime("%Y-%m-%d")
-            row["Score"] = score_stock(row)
+            row["Score"] = main.score_stock(row)
 
             # Compute trade levels per row so win-rate analysis works
-            levels = compute_trade_levels(row)
+            levels = main.compute_trade_levels(row)
             row["Entry"] = levels["Entry"]
             row["Stop_Loss"] = levels["Stop_Loss"]
             row["Take_Profit"] = levels["Take_Profit"]
@@ -127,7 +120,7 @@ def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
 def worker(ticker: str, start: str, end: str) -> pd.DataFrame:
     """Download, indicator-enrich and signal-compute one ticker."""
     LOGGER.info("Processing %s", ticker)
-    df = fetch_ohlcv(ticker, start=start, end=end)
+    df = resilience.fetch_ohlcv(ticker, start=start, end=end)
     if df.empty:
         LOGGER.info("No data for %s, skipping.", ticker)
         return df
@@ -231,7 +224,7 @@ def analyze(df: pd.DataFrame) -> pd.Series:
     LOGGER.info("Score range  : %s – %s", df["Score"].min(), df["Score"].max())
     LOGGER.info("Mean Score   : %.1f", df["Score"].mean())
     LOGGER.info("Mean RSI     : %.1f", df["RSI"].mean())
-    LOGGER.info("Mean Change  : %.2f%%", df["Change"].apply(normalize_change).mean())
+    LOGGER.info("Mean Change  : %.2f%%", df["Change"].apply(main.normalize_change).mean())
 
     analyze_with_levels(df)
 
@@ -399,7 +392,7 @@ def generate_html(df: pd.DataFrame) -> None:
     }
 
     # ── Render ──────────────────────────────────────────────────────────────
-    template = jinja_env.get_template("backtest_report.html")
+    template = main.jinja_env.get_template("backtest_report.html")
     html = template.render(
         ticker_hyperlink_template=env.ticker_hyperlink_template,
         SUMMARY_STATS=json.dumps(summary_stats_flipped),

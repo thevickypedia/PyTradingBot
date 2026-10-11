@@ -1,5 +1,6 @@
 import sys
 
+from pytradingbot.api import server
 from pytradingbot.version import __version__
 
 
@@ -39,9 +40,7 @@ def commandline() -> None:
         sys.exit(0)
 
     if start_server:
-        from pytradingbot.server import start
-
-        start()
+        server.start()
     else:
         print(
             "Invalid commandline trigger!!\n\nUsage: pytradingbot [arbitrary-command]\n\n"

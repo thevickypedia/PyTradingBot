@@ -10,28 +10,11 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.templating import Jinja2Templates
 
-from pytradingbot import storage
-from pytradingbot.backtest_routes import backtest_run, backtest_status
+from pytradingbot.api import routes
+from pytradingbot.back import backtest_routes
 from pytradingbot.constants import LOGGER, ScanStatus, config, env
-from pytradingbot.paper_routes import (
-    paper_history,
-    paper_start,
-    paper_status,
-    paper_stop,
-)
-from pytradingbot.paper_trading import PaperTradingEngine
-from pytradingbot.routes import (
-    dashboard,
-    get_logs,
-    get_schedule,
-    get_versions,
-    run_scan_job,
-    scan_status,
-    start_scan,
-    update_schedule,
-)
-from pytradingbot.scheduler import ScanScheduler
-from pytradingbot.tickers import add_ticker, get_tickers, remove_ticker
+from pytradingbot.paper import paper_routes, paper_trading
+from pytradingbot.pool import scheduler, storage, tickers
 
 
 @asynccontextmanager
@@ -70,11 +53,11 @@ async def lifespan(app_: FastAPI):
     app_.state.backtest_tickers = []
     app_.state.backtest_finished_at = None
 
-    app_.state.scheduler = ScanScheduler(app_, trigger_scan=run_scan_job)
+    app_.state.scheduler = scheduler.ScanScheduler(app_, trigger_scan=routes.run_scan_job)
     app_.state.scheduler.start()
     LOGGER.info("Scheduler initialized and started.")
 
-    app_.state.paper_engine = PaperTradingEngine()
+    app_.state.paper_engine = paper_trading.PaperTradingEngine()
     LOGGER.info("Paper trading engine initialized.")
 
     LOGGER.info("Loaded latest scan from %s with %d stocks.", latest_ts, len(latest_data))
@@ -100,112 +83,112 @@ def get_routes() -> List[APIRoute]:
     return [
         APIRoute(
             path="/",
-            endpoint=dashboard,
+            endpoint=routes.dashboard,
             methods=["GET"],
             include_in_schema=False,
             response_class=HTMLResponse,
         ),
         APIRoute(
             path="/scan",
-            endpoint=start_scan,
+            endpoint=routes.start_scan,
             methods=["POST"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/scan/status",
-            endpoint=scan_status,
+            endpoint=routes.scan_status,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/versions",
-            endpoint=get_versions,
+            endpoint=routes.get_versions,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/logs",
-            endpoint=get_logs,
+            endpoint=routes.get_logs,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/schedule",
-            endpoint=get_schedule,
+            endpoint=routes.get_schedule,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/schedule",
-            endpoint=update_schedule,
+            endpoint=routes.update_schedule,
             methods=["POST"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/tickers",
-            endpoint=get_tickers,
+            endpoint=tickers.get_tickers,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/tickers",
-            endpoint=add_ticker,
+            endpoint=tickers.add_ticker,
             methods=["POST"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/tickers",
-            endpoint=remove_ticker,
+            endpoint=tickers.remove_ticker,
             methods=["DELETE"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/backtest/run",
-            endpoint=backtest_run,
+            endpoint=backtest_routes.backtest_run,
             methods=["POST"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/backtest/status",
-            endpoint=backtest_status,
+            endpoint=backtest_routes.backtest_status,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/paper-trading/status",
-            endpoint=paper_status,
+            endpoint=paper_routes.paper_status,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/paper-trading/start",
-            endpoint=paper_start,
+            endpoint=paper_routes.paper_start,
             methods=["POST"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/paper-trading/stop",
-            endpoint=paper_stop,
+            endpoint=paper_routes.paper_stop,
             methods=["POST"],
             include_in_schema=False,
             response_class=JSONResponse,
         ),
         APIRoute(
             path="/paper-trading/history",
-            endpoint=paper_history,
+            endpoint=paper_routes.paper_history,
             methods=["GET"],
             include_in_schema=False,
             response_class=JSONResponse,

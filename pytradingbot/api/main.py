@@ -10,18 +10,7 @@ from finvizfinance.screener.technical import Technical
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from pytradingbot.constants import LOGGER, config, env
-from pytradingbot.resilience import (
-    FINVIZ_OVERVIEW,
-    FINVIZ_TECHNICAL,
-    clean_ohlcv,
-    fetch_ohlcv,
-    first_value,
-    num,
-    rename_aliases,
-    retry,
-    safe_call,
-)
-from pytradingbot.tickers import ticker_manager
+from pytradingbot.pool import resilience, tickers
 
 FILTERED_COLUMNS = [
     "Source",
@@ -92,13 +81,13 @@ def enrich_ticker(ticker: str) -> pd.Series:
     Returns:
         pd.Series: Series with latest news and insider action.
     """
-    stock = safe_call(lambda: finvizfinance(ticker))
-    news = safe_call(stock.ticker_news) if stock else None
-    insider = safe_call(stock.ticker_inside_trader) if stock else None
+    stock = resilience.safe_call(lambda: finvizfinance(ticker))
+    news = resilience.safe_call(stock.ticker_news) if stock else None
+    insider = resilience.safe_call(stock.ticker_inside_trader) if stock else None
     return pd.Series(
         {
-            "Latest_News": first_value(news, ["Title", "Headline"], "No news"),
-            "Insider_Action": first_value(insider, ["Transaction", "Type"], "No insider data"),
+            "Latest_News": resilience.first_value(news, ["Title", "Headline"], "No news"),
+            "Insider_Action": resilience.first_value(insider, ["Transaction", "Type"], "No insider data"),
         }
     )
 
@@ -121,9 +110,9 @@ def get_candle_signal(ticker: str | None = None, df: pd.DataFrame | None = None)
     try:
         if df is None or df.empty:
             assert ticker is not None, "No ticker provided."
-            df = fetch_ohlcv(ticker, period="1d", interval="5m")
+            df = resilience.fetch_ohlcv(ticker, period="1d", interval="5m")
         else:
-            df = clean_ohlcv(df)
+            df = resilience.clean_ohlcv(df)
 
         # Need at least 3 rows for meaningful comparison
         if len(df) < 3:
@@ -400,21 +389,21 @@ def jsonify_scan_data(df: pd.DataFrame) -> List[Dict[str, Any]]:
     return [{str(k): _clean(v) for k, v in row.items()} for row in records]
 
 
-def custom_tickers_builder(tickers: List[str]) -> Generator[Dict[str, Any], None, None]:
+def custom_tickers_builder(ticker_list: List[str]) -> Generator[Dict[str, Any], None, None]:
     """Generate base metrics for manually tracked tickers via yfinance.
 
     Uses 2-day daily history to compute Change, RSI approximation, and ATR.
 
     Args:
-        tickers: List of ticker symbols.
+        ticker_list: List of ticker symbols.
 
     Yields:
         Dict[str, Any]: Metric dict per ticker.
     """
-    for ticker in tickers:
+    for ticker in ticker_list:
         price, change, volume, rsi, atr = "N/A", "N/A", "N/A", "N/A", "N/A"
         try:
-            hist = fetch_ohlcv(ticker, history=True, period="30d", interval="1d")
+            hist = resilience.fetch_ohlcv(ticker, history=True, period="30d", interval="1d")
 
             if hist.empty or len(hist) < 2:
                 continue
@@ -458,7 +447,7 @@ def custom_tickers_builder(tickers: List[str]) -> Generator[Dict[str, Any], None
             }
 
 
-@retry(times=3, delay=2, default=pd.DataFrame)
+@resilience.retry(times=3, delay=2, default=pd.DataFrame)
 def _screen(cls, filters):
     s = cls()
     s.set_filter(filters_dict=filters)
@@ -483,18 +472,18 @@ def builder(filepath: str | None = None, filters: dict | None = None, use_templa
     if scan_df is None or scan_df.empty:
         LOGGER.warning("Overview screener returned no results — check filter values: %s", _filters)
         return pd.DataFrame(columns=FILTERED_COLUMNS)
-    scan_df = rename_aliases(scan_df, FINVIZ_OVERVIEW)
+    scan_df = resilience.rename_aliases(scan_df, resilience.FINVIZ_OVERVIEW)
     if scan_df["Ticker"].isna().all():
         LOGGER.error("Finviz overview has no ticker column — aborting scan")
         return pd.DataFrame(columns=FILTERED_COLUMNS)
 
-    tech_cols = [c for c in FINVIZ_TECHNICAL if c != "Ticker"]
+    tech_cols = [c for c in resilience.FINVIZ_TECHNICAL if c != "Ticker"]
     tech_df = _screen(Technical, _filters)
     if tech_df is None or tech_df.empty:  # recover: continue with overview only
         LOGGER.warning("Technical screener unavailable — continuing without it")
         merged_df = scan_df.assign(**{c: np.nan for c in tech_cols})
     else:
-        tech_df = rename_aliases(tech_df, FINVIZ_TECHNICAL)
+        tech_df = resilience.rename_aliases(tech_df, resilience.FINVIZ_TECHNICAL)
         merged_df = scan_df.merge(tech_df[["Ticker"] + tech_cols], on="Ticker", how="left")
 
     enriched = merged_df["Ticker"].apply(enrich_ticker)
@@ -504,14 +493,14 @@ def builder(filepath: str | None = None, filters: dict | None = None, use_templa
     merged_df = pd.concat([merged_df, signals], axis=1)
 
     for col in ("Price", "Change", "Volume", "ATR", "RSI"):
-        merged_df[col] = num(merged_df[col])
+        merged_df[col] = resilience.num(merged_df[col])
 
     merged_df = merged_df[merged_df["RSI"].isna() | (merged_df["RSI"] < 70)]
     merged_df["Score"] = merged_df.apply(score_stock, axis=1)
     merged_df["Source"] = "Finviz"
 
     # Custom tickers not already in scan
-    custom_tickers = [t for t in ticker_manager.get_all() if t not in set(merged_df["Ticker"].astype(str))]
+    custom_tickers = [t for t in tickers.ticker_manager.get_all() if t not in set(merged_df["Ticker"].astype(str))]
     custom_df = pd.DataFrame(list(custom_tickers_builder(custom_tickers)))
 
     if not custom_df.empty:

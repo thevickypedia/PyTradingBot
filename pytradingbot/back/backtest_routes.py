@@ -9,16 +9,9 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from pytradingbot.backtest import (
-    END_DATE,
-    FORWARD_DAYS,
-    START_DATE,
-    _safe,
-    analyze_with_levels,
-    run_backtest,
-)
+from pytradingbot.api import main
+from pytradingbot.back import backtest
 from pytradingbot.constants import LOGGER, env
-from pytradingbot.main import normalize_change
 
 
 class BacktestRequest(BaseModel):
@@ -35,7 +28,7 @@ class BacktestRequest(BaseModel):
 
 def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str) -> Dict[str, Any]:
     """Run backtest and return a serialisable result dict."""
-    df = run_backtest(tickers, start_date, end_date)
+    df = backtest.run_backtest(tickers, start_date, end_date)
     if df.empty:
         return {
             "error": "No results found. Check tickers and date range.",
@@ -47,11 +40,11 @@ def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str) -> Di
 
     total = len(df)
 
-    wins, losses, still_open, win_rate = analyze_with_levels(df)
+    wins, losses, still_open, win_rate = backtest.analyze_with_levels(df)
     wl_ratio = round(wins / losses, 2) if losses > 0 else None
 
     correlation = {}
-    for d in FORWARD_DAYS:
+    for d in backtest.FORWARD_DAYS:
         col = f"FWD_{d}D"
         if col in df.columns:
             corr = df["Score"].corr(df[col])
@@ -89,12 +82,13 @@ def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str) -> Di
     available = [c for c in wanted_cols if c in df.columns]
     signals_list = []
     for _, row in df.sort_values("Score", ascending=False)[available].iterrows():
-        d = {c: _safe(row[c]) for c in available}
+        # noinspection protected-member
+        d = {c: backtest._safe(row[c]) for c in available}
         fwd5 = d.get("FWD_5D")
         d["Result"] = "WIN" if (fwd5 or 0 > 0) else "LOSS"
         signals_list.append(d)
 
-    mean_change_raw = df["Change"].apply(normalize_change).mean()
+    mean_change_raw = df["Change"].apply(main.normalize_change).mean()
 
     return {
         "error": None,
@@ -126,8 +120,8 @@ async def backtest_run(request: Request, body: BacktestRequest) -> JSONResponse:
     if not tickers:
         return JSONResponse({"status": "error", "error": "No tickers provided."}, status_code=400)
 
-    start_date = body.start_date or START_DATE
-    end_date = body.end_date or END_DATE
+    start_date = body.start_date or backtest.START_DATE
+    end_date = body.end_date or backtest.END_DATE
 
     request.app.state.backtest_running = True
     request.app.state.backtest_result = None

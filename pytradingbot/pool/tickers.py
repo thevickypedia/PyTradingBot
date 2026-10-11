@@ -8,7 +8,7 @@ from fastapi.exceptions import HTTPException
 from pydantic import BaseModel
 
 from pytradingbot.constants import config
-from pytradingbot.resilience import fetch_ohlcv
+from pytradingbot.pool import resilience
 
 logging.getLogger("yfinance").setLevel(logging.CRITICAL)
 
@@ -23,7 +23,7 @@ def check_validity(tickers: str) -> Dict[str, bool]:
         Dict[str, bool]:
         Dictionary of ticker symbols and their validity status (True if valid, False if invalid).
     """
-    return {t: not fetch_ohlcv(t, period="5d").empty for t in tickers.split()}
+    return {t: not resilience.fetch_ohlcv(t, period="5d").empty for t in tickers.split()}
 
 
 class TickerManager:
