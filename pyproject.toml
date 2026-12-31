@@ -1,6 +1,6 @@
 [project]
 name = "PyTradingBot"
-dynamic = ["version"]
+dynamic = ["version", "dependencies"]
 description = "Python module to get kernel information via OS specific CLI commands"
 readme = "README.md"
 authors = [{ name = "Vignesh Rao", email = "svignesh1793@gmail.com" }]
@@ -14,19 +14,6 @@ classifiers = [
 ]
 keywords = ["trading", "PyTradingBot"]
 requires-python = ">=3.11"
-dependencies = [
-    "Jinja2==3.1.*",
-    "pandas==3.0.*",
-    "requests==2.*",
-    "uvicorn==0.54.*",
-    "yfinance==1.7.*",
-    "pydantic==2.13.*",
-    "fastapi==0.142.*",
-    "matplotlib==3.11.*",
-    "finvizfinance==1.5.*",
-    "FastAPI-UI-Auth==0.4.*",
-    "pydantic_settings==2.15.*",
-]
 
 [tool.setuptools]
 packages = [
@@ -38,6 +25,7 @@ packages = [
 
 [tool.setuptools.dynamic]
 version = { attr = "pytradingbot.version.__version__" }
+dependencies = { file = ["requirements.txt"] }
 
 [project.optional-dependencies]
 dev = ["pre-commit"]

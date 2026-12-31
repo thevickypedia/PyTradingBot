@@ -3,18 +3,19 @@ FROM python:3.11-slim
 ARG VERSION=latest
 ENV VERSION=$VERSION
 
-# Install curl
-RUN apt-get update && apt-get install -y curl
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
 COPY . /temp/pytradingbot
 
-RUN if [ "$VERSION" = "latest" ]; then \
-      cd /temp/pytradingbot && pip install --upgrade pip uv && uv pip install . --system && rm -rf /temp/pytradingbot; \
+RUN pip install --no-cache-dir --upgrade pip uv && \
+    if [ "$VERSION" = "latest" ]; then \
+        uv pip install /temp/pytradingbot --system; \
     else \
-      pip install --upgrade pip uv && uv pip install "pytradingbot==$VERSION" --system; \
-    fi
+        uv pip install "pytradingbot==$VERSION" --system; \
+    fi && \
+    rm -rf /temp/pytradingbot
 
 COPY healthcheck.sh /healthcheck.sh
 RUN chmod +x /healthcheck.sh
