@@ -28,24 +28,10 @@ def _ensure_schema() -> None:
             """
             CREATE TABLE IF NOT EXISTS scans
             (
-                id
-                INTEGER
-                PRIMARY
-                KEY
-                AUTOINCREMENT,
-                timestamp
-                TEXT
-                UNIQUE
-                NOT
-                NULL,
-                data
-                TEXT
-                NOT
-                NULL,
-                created_at
-                TIMESTAMP
-                DEFAULT
-                CURRENT_TIMESTAMP
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT UNIQUE NOT NULL,
+                data TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
@@ -55,18 +41,10 @@ def _ensure_schema() -> None:
             """
             CREATE TABLE IF NOT EXISTS schedule
             (
-                id
-                INTEGER
-                PRIMARY
-                KEY
-                CHECK
-            (
-                id =
-                1
-            ),
+                id INTEGER PRIMARY KEY CHECK (id = 1),
                 config TEXT NOT NULL,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
+            )
             """
         )
 

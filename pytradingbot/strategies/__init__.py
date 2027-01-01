@@ -37,6 +37,9 @@ STRATEGY_POOL: Dict[str, Callable] = {
     "ema_crossover_volume": ema_crossover_volume,
     "macd_histogram_divergence": macd_histogram_divergence,
     "volume_weighted_mean_reversion": volume_weighted_mean_reversion,
+    "golden_cross_momentum": golden_cross_momentum,
+    "trend_pullback": trend_pullback,
+    "volatility_squeeze": volatility_squeeze,
 }
 
 

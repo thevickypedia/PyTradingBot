@@ -20,40 +20,16 @@ def _ensure_schema() -> None:
             """
             CREATE TABLE IF NOT EXISTS paper_sessions
             (
-                id
-                TEXT
-                PRIMARY
-                KEY,
-                risk_level
-                INTEGER
-                NOT
-                NULL,
-                capital
-                REAL
-                NOT
-                NULL,
-                status
-                TEXT
-                NOT
-                NULL,
-                started_at
-                TEXT
-                NOT
-                NULL,
-                ended_at
-                TEXT,
-                duration_days
-                INTEGER
-                NOT
-                NULL,
-                final_pnl
-                REAL,
-                final_capital
-                REAL,
-                created_at
-                TIMESTAMP
-                DEFAULT
-                CURRENT_TIMESTAMP
+                id TEXT PRIMARY KEY,
+                risk_level INTEGER NOT NULL,
+                capital REAL NOT NULL,
+                status TEXT NOT NULL,
+                started_at TEXT NOT NULL,
+                ended_at TEXT,
+                duration_days INTEGER NOT NULL,
+                final_pnl REAL,
+                final_capital REAL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
             """
         )
@@ -61,60 +37,29 @@ def _ensure_schema() -> None:
             """
             CREATE TABLE IF NOT EXISTS paper_trades
             (
-                id
-                INTEGER
-                PRIMARY
-                KEY
-                AUTOINCREMENT,
-                session_id
-                TEXT
-                NOT
-                NULL,
-                ticker
-                TEXT
-                NOT
-                NULL,
-                action
-                TEXT
-                NOT
-                NULL,
-                price
-                REAL
-                NOT
-                NULL,
-                shares
-                REAL
-                NOT
-                NULL,
-                value
-                REAL
-                NOT
-                NULL,
-                scan_score
-                INTEGER,
-                reason
-                TEXT,
-                pnl
-                REAL,
-                timestamp
-                TEXT
-                NOT
-                NULL,
-                created_at
-                TIMESTAMP
-                DEFAULT
-                CURRENT_TIMESTAMP,
-                FOREIGN
-                KEY
-            (
-                session_id
-            ) REFERENCES paper_sessions
-            (
-                id
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                ticker TEXT NOT NULL,
+                action TEXT NOT NULL,
+                price REAL NOT NULL,
+                shares REAL NOT NULL,
+                value REAL NOT NULL,
+                scan_score INTEGER,
+                reason TEXT,
+                pnl REAL,
+                timestamp TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (session_id) REFERENCES paper_sessions (id)
             )
-                )
             """
         )
+        # Migration: add strategy column if missing
+        try:
+            c.execute("ALTER TABLE paper_sessions ADD COLUMN strategy TEXT")
+            conn.commit()
+        except sqlite3.OperationalError:
+            pass  # column already exists
+
         conn.commit()
         conn.close()
         LOGGER.debug("Paper trading schema initialized.")
@@ -135,8 +80,8 @@ def save_session(session: Dict[str, Any]) -> None:
         c = conn.cursor()
         c.execute(
             "INSERT OR REPLACE INTO paper_sessions "
-            "(id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 session["id"],
                 session["risk_level"],
@@ -147,6 +92,7 @@ def save_session(session: Dict[str, Any]) -> None:
                 session["duration_days"],
                 session.get("final_pnl"),
                 session.get("final_capital"),
+                session.get("strategy"),
             ),
         )
         conn.commit()
@@ -194,7 +140,7 @@ def get_active_session() -> Optional[Dict[str, Any]]:
         conn = sqlite3.connect(config.DB_PATH)
         c = conn.cursor()
         c.execute(
-            "SELECT id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital "
+            "SELECT id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy "
             "FROM paper_sessions WHERE status = 'running' ORDER BY created_at DESC LIMIT 1"
         )
         row = c.fetchone()
@@ -211,6 +157,7 @@ def get_active_session() -> Optional[Dict[str, Any]]:
             "duration_days",
             "final_pnl",
             "final_capital",
+            "strategy",
         ]
         return dict(zip(keys, row))
     except Exception as error:
@@ -304,7 +251,7 @@ def list_sessions() -> List[Dict[str, Any]]:
         conn = sqlite3.connect(config.DB_PATH)
         c = conn.cursor()
         c.execute(
-            "SELECT id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital "
+            "SELECT id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy "
             "FROM paper_sessions ORDER BY created_at DESC"
         )
         rows = c.fetchall()
@@ -319,6 +266,7 @@ def list_sessions() -> List[Dict[str, Any]]:
             "duration_days",
             "final_pnl",
             "final_capital",
+            "strategy",
         ]
         return [dict(zip(keys, r)) for r in rows]
     except Exception as error:

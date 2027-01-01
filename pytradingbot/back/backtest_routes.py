@@ -15,17 +15,11 @@ from pytradingbot.back.backtest import DEFAULT_STRATEGY
 from pytradingbot.constants import LOGGER, env
 from pytradingbot.strategies import STRATEGY_POOL
 
-# All strategies, plus the special "all" sentinel that runs every strategy.
-StrategyName = Literal[
-    "all",
-    "bollinger_mean_reversion",
-    "momentum_breakout",
-    "rsi_oversold_bounce",
-    "rsi_bollinger_combined",
-    "ema_crossover_volume",
-    "macd_histogram_divergence",
-    "volume_weighted_mean_reversion",
-]
+from typing import Union
+
+# Build StrategyName from the registered pool so it never drifts from STRATEGY_POOL.
+_StrategyLiterals = Literal[tuple(STRATEGY_POOL.keys())]  # type: ignore
+StrategyName = Union[Literal["all"], _StrategyLiterals]
 
 
 class BacktestRequest(BaseModel):
@@ -123,7 +117,7 @@ def _single_backtest(tickers: List[str], start_date: str, end_date: str, strateg
         },
         "correlation": correlation,
         "bucket_perf": bucket_perf,
-        "signals": signals_list[:50],
+        "signals": signals_list,
     }
 
 
@@ -171,6 +165,7 @@ async def backtest_run(request: Request, body: BacktestRequest) -> JSONResponse:
     request.app.state.backtest_error = None
     request.app.state.backtest_tickers = tickers
     request.app.state.backtest_finished_at = None
+    request.app.state.backtest_strategy = strategy
 
     async def _task() -> None:
         try:
