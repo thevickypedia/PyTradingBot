@@ -2600,6 +2600,7 @@
                 <div class="table-card mb-4"><div class="table-card-header"><span>📊 Backtest Results — All Strategies</span><small>sorted by win rate</small></div><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Strategy</th><th>Signals</th><th>Win Rate</th><th>W / L</th><th>W/L Ratio</th><th>Mean Score</th><th>Mean RSI</th></tr></thead><tbody>${rows}</tbody></table></div></div>
                 <div id="btLastScanned" class="text-muted" style="font-size:.75rem;margin-top:1rem;"></div>`;
                 _restoreLastScanned(finishedAt);
+                loadBacktestVersions();
                 return;
             }
 
@@ -2689,6 +2690,7 @@
             }
 
             _restoreLastScanned(finishedAt);
+            loadBacktestVersions();
         }
 
         function _inputCard(disabled) {
@@ -2696,6 +2698,7 @@
             return `<div class="row mb-4"><div class="col-xl-7 col-lg-9"><div class="ctrl-card"><div class="ctrl-card-header"><span>📈 Run Backtest</span></div><div class="ctrl-card-body">
                 <div class="form-group"><label for="btTickerInput">Tickers</label>
                 <div class="input-group"><input type="text" id="btTickerInput" placeholder="Enter space separated ticker symbol(s)" ${dis} style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;flex:1 1 auto;width:auto;"><div class="input-group-append"><button class="btn btn-primary" id="btRunBtn" onclick="runBacktest()" ${dis} style="height:36px;font-size:.84rem;padding:0 16px;border-radius:0 8px 8px 0;white-space:nowrap;">▶ Run Backtest</button></div></div></div>
+                <div class="form-group mt-2"><label for="btVersion" class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Past Backtests</label><select id="btVersion" class="form-select form-select-sm" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;" onchange="loadBacktestVersion(this.value)"><option value="">— select a past backtest —</option></select></div>
                 <div class="form-group mt-2"><label for="btStrategy" class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Strategy</label><select id="btStrategy" class="form-select form-select-sm" ${dis} style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;"><option value="all">✦ All Strategies (compare)</option><option value="bollinger_mean_reversion">Bollinger Mean Reversion</option><option value="momentum_breakout">Momentum Breakout</option><option value="rsi_oversold_bounce">RSI Oversold Bounce</option><option value="rsi_bollinger_combined">RSI + Bollinger Combined</option><option value="ema_crossover_volume">EMA Crossover with Volume</option><option value="macd_histogram_divergence">MACD Histogram Divergence</option><option value="volume_weighted_mean_reversion">Volume-Weighted Mean Reversion</option></select></div></div>
                 </div></div></div></div>`;
         }
@@ -2717,6 +2720,11 @@
             const c = document.getElementById('backtestContent');
             if (!c) return;
             c.innerHTML = `${_inputCard()}<div id="btLastScanned" class="text-muted" style="font-size:.75rem;margin-top:1rem;"></div>`;
+            loadBacktestVersions();
+        }
+
+        function _refreshVersionsAfterRun() {
+            loadBacktestVersions();
         }
 
         function _restoreLastScanned(finishedAt) {
@@ -2749,6 +2757,7 @@
                         if (s.result) {
                             _saveToSession(s.result, s.finished_at);
                             _render(s.result, s.finished_at);
+                            loadBacktestVersions();
                         } else {
                             const c = document.getElementById('backtestContent');
                             if (c) c.innerHTML = `${_inputCard()}<div class="empty-state"><span class="icon">⚠️</span><h5 style="color:var(--red);">Backtest failed</h5><p class="text-muted" style="font-size:.82rem;">${_esc(s.error||'Unknown error')}</p></div><div id="btLastScanned" class="text-muted" style="font-size:.75rem;margin-top:1rem;"></div>`;
@@ -2758,6 +2767,38 @@
                 }).catch(() => {});
             }, 3000);
         }
+
+        let _btVersionsData = null;
+
+        function populateBtVersionDropdown() {
+            const sel = document.getElementById('btVersion');
+            if (!sel || !_btVersionsData) return;
+            sel.innerHTML = '<option value="">— select a past backtest —</option>';
+            const dates = Object.keys(_btVersionsData).sort().reverse();
+            dates.forEach(date => {
+                const tsMap = _btVersionsData[date] || {};
+                Object.keys(tsMap).forEach(ts => {
+                    const opt = document.createElement('option');
+                    opt.value = ts;
+                    opt.textContent = ts;
+                    sel.appendChild(opt);
+                });
+            });
+        }
+
+        function loadBacktestVersions() {
+            fetch('/backtest/versions').then(r => r.json()).then(d => {
+                _btVersionsData = d || {};
+                populateBtVersionDropdown();
+            }).catch(() => {});
+        }
+
+        window.loadBacktestVersion = function (ts) {
+            if (!ts) return;
+            fetch('/backtest/load?timestamp=' + encodeURIComponent(ts)).then(r => r.json()).then(d => {
+                if (d.result) _render(d.result, ts);
+            }).catch(() => {});
+        };
 
         window.runBacktest = function () {
             const input = document.getElementById('btTickerInput');
@@ -2788,7 +2829,7 @@
         };
 
         /* On tab open: resume if running, restore session cache if idle */
-        $('#tab-backtest-link').on('shown.bs.tab', function () {
+        $('#tab-backtest-link').on('shown.bs.tab', function () { loadBacktestVersions();
             fetch('/backtest/status').then(r => r.json()).then(s => {
                 if (s.running) {
                     _showScanning(s.tickers || []);

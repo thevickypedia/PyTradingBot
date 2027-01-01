@@ -13,6 +13,7 @@ from pytradingbot.api import main
 from pytradingbot.back import backtest
 from pytradingbot.back.backtest import DEFAULT_STRATEGY
 from pytradingbot.constants import LOGGER, env
+from pytradingbot.pool import storage
 from pytradingbot.strategies import STRATEGY_POOL
 
 from typing import Union
@@ -99,6 +100,21 @@ def _single_backtest(tickers: List[str], start_date: str, end_date: str, strateg
 
     mean_change_raw = df["Change"].apply(main.normalize_change).mean()
 
+    # Per-ticker breakdown so the UI can show which ticker scored what %
+    ticker_breakdown: Dict[str, Any] = {}
+    if "Ticker" in df.columns:
+        grouped = df.groupby("Ticker", observed=True)
+        for ticker, grp in grouped:
+            top = grp.sort_values("Score", ascending=False)
+            if "FWD_5D" in top.columns:
+                top_row = top.iloc[0]
+                ticker_breakdown[str(ticker)] = {
+                    "best_score": round(float(top_row.get("Score", 0)), 1),
+                    "avg_score": round(float(grp.get("Score", pd.Series([0])).mean()), 1),
+                    "fwd_5d": round(float(top_row.get("FWD_5D", 0)), 3) if top_row.get("FWD_5D") is not None else None,
+                    "best_date": str(top_row.get("Date", "")),
+                }
+
     return {
         "error": None,
         "strategy": strategy,
@@ -118,6 +134,7 @@ def _single_backtest(tickers: List[str], start_date: str, end_date: str, strateg
         "correlation": correlation,
         "bucket_perf": bucket_perf,
         "signals": signals_list,
+        "ticker_breakdown": ticker_breakdown,
     }
 
 
@@ -138,11 +155,24 @@ def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str, strat
             reverse=True,
         )
         best_strategy, best_result = ranked[0] if ranked else (None, None)
+        # Build a ticker x strategy matrix so the UI shows, for every ticker,
+        # the score and forward return it received under every strategy.
+        all_tickers = set()
+        for res in per_strategy.values():
+            for tk in (res.get("ticker_breakdown") or {}):
+                all_tickers.add(tk)
+        matrix: Dict[str, Dict[str, Any]] = {}
+        for ticker in sorted(all_tickers):
+            matrix[ticker] = {}
+            for strat_name, res in per_strategy.items():
+                tb = (res.get("ticker_breakdown") or {}).get(ticker)
+                matrix[ticker][strat_name] = tb or {"best_score": None, "fwd_5d": None}
         return {
             "error": None,
             "strategy": "all",
             "best_strategy": best_strategy,
             "all_strategies": dict(ranked),
+            "ticker_matrix": matrix,
         }
     return _single_backtest(tickers, start_date, end_date, strategy)
 
@@ -173,6 +203,10 @@ async def backtest_run(request: Request, body: BacktestRequest) -> JSONResponse:
             request.app.state.backtest_result = result
             if result.get("error"):
                 request.app.state.backtest_error = result["error"]
+            else:
+                ts = datetime.now(env.tz).strftime("%Y-%m-%d %H:%M:%S %Z")
+                storage.save_backtest(ts, result, strategy)
+                request.app.state.backtest_timestamp = ts
         except Exception as exc:
             LOGGER.error("Backtest failed: %s", exc)
             request.app.state.backtest_error = str(exc)
@@ -199,3 +233,20 @@ async def backtest_status(request: Request) -> JSONResponse:
             "finished_at": getattr(request.app.state, "backtest_finished_at", None),
         }
     )
+
+
+async def backtest_versions(request: Request) -> JSONResponse:
+    """Return all stored backtests."""
+    versions = storage.list_backtests()
+    return JSONResponse(versions)
+
+
+async def backtest_load(request: Request) -> JSONResponse:
+    """Load a specific backtest by timestamp query param."""
+    ts = request.query_params.get("timestamp")
+    if not ts:
+        return JSONResponse({"error": "No timestamp provided."}, status_code=400)
+    data = storage.load_backtest(ts)
+    if data is None:
+        return JSONResponse({"error": "Backtest snapshot not found."}, status_code=404)
+    return JSONResponse({"timestamp": ts, "result": data})

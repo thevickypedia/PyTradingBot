@@ -48,6 +48,20 @@ def _ensure_schema() -> None:
             """
         )
 
+        # Create backtests table if it doesn't exist
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS backtests
+            (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT UNIQUE NOT NULL,
+                strategy TEXT,
+                data TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
         conn.commit()
         conn.close()
         LOGGER.debug("Database schema initialized.")
@@ -241,3 +255,58 @@ def save_schedule(schedule: Dict[str, Any]) -> None:
     except Exception as error:
         LOGGER.error("Failed to save schedule config: %s", error)
         raise
+
+
+def save_backtest(timestamp: str, data: Any, strategy: str = None) -> None:
+    """Persist a backtest result under *timestamp*."""
+    _ensure_schema()
+    try:
+        conn = sqlite3.connect(config.DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT OR REPLACE INTO backtests (timestamp, strategy, data) VALUES (?, ?, ?)",
+            (timestamp, strategy, json.dumps(data)),
+        )
+        conn.commit()
+        conn.close()
+        LOGGER.info("Saved backtest result for %s.", timestamp)
+    except Exception as error:
+        LOGGER.error("Failed to save backtest: %s", error)
+        raise
+
+
+def list_backtests() -> Dict[str, Dict[str, int]]:
+    """Return stored backtest timestamps newest-first."""
+    try:
+        _ensure_schema()
+        conn = sqlite3.connect(config.DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("SELECT timestamp, strategy FROM backtests ORDER BY timestamp DESC")
+        results = cursor.fetchall()
+        conn.close()
+        versions = defaultdict(dict)
+        for timestamp, strategy in results:
+            date_str = timestamp.split(" ")[0]
+            versions[date_str][timestamp] = strategy or "all"
+        return dict(versions)
+    except Exception as error:
+        LOGGER.error("Failed to list backtests: %s", error)
+        return {}
+
+
+def load_backtest(timestamp: str) -> Optional[Any]:
+    """Return backtest result for *timestamp*, or None."""
+    try:
+        _ensure_schema()
+        conn = sqlite3.connect(config.DB_PATH)
+        cursor = conn.cursor()
+        cursor.execute("SELECT data, strategy FROM backtests WHERE timestamp = ?", (timestamp,))
+        result = cursor.fetchone()
+        conn.close()
+        if result is None:
+            return None
+        data = json.loads(result[0])
+        return data
+    except Exception as error:
+        LOGGER.error("Failed to load backtest %s: %s", timestamp, error)
+        return None

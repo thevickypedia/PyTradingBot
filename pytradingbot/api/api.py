@@ -166,6 +166,20 @@ def get_routes() -> List[APIRoute]:
             response_class=JSONResponse,
         ),
         APIRoute(
+            path="/backtest/versions",
+            endpoint=backtest_routes.backtest_versions,
+            methods=["GET"],
+            include_in_schema=False,
+            response_class=JSONResponse,
+        ),
+        APIRoute(
+            path="/backtest/load",
+            endpoint=backtest_routes.backtest_load,
+            methods=["GET"],
+            include_in_schema=False,
+            response_class=JSONResponse,
+        ),
+        APIRoute(
             path="/paper-trading/status",
             endpoint=paper_routes.paper_status,
             methods=["GET"],
