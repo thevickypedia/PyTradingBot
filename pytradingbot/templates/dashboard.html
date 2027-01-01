@@ -730,6 +730,8 @@
             border-radius: 6px; padding: 6px 12px; font-size: .84rem; width: 160px; outline: none;
         }
         #paperCapital:focus { border-color: var(--blue); }
+        #btTickerInput:focus, #tickerInput:focus { border-color: var(--blue); box-shadow: none; background: var(--surface); }
+        #paperStrategy:focus, #btStrategy:focus { border-color: var(--blue); box-shadow: none; }
         #paperDuration {
             background: var(--surface); border: 1px solid var(--border); color: var(--text);
             border-radius: 6px; padding: 6px 28px 6px 12px; font-size: .84rem; outline: none;
@@ -1367,7 +1369,7 @@
                     <div class="form-group">
                         <label for="tickerInput">Add Ticker</label>
                         <div class="input-group">
-                            <input type="text" class="form-control" id="tickerInput" placeholder="Enter space separated ticker symbol(s)">
+                            <input type="text" class="form-control" id="tickerInput" placeholder="Enter space separated ticker symbol(s)" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;">
                             <div class="input-group-append">
                                 <button class="btn btn-primary" onclick="addTicker()">Add</button>
                             </div>
@@ -2410,7 +2412,7 @@
             <div class="form-group mb-3"><label class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Duration</label><div class="mt-1"><select id="paperDuration" ${dis}><option value="1">1 Day</option><option value="2">2 Days</option><option value="3">3 Days</option><option value="4">4 Days</option><option value="5" selected>5 Days</option><option value="6">6 Days</option><option value="7">1 Week (7 Days)</option></select></div></div>
             <div class="form-group mb-3"><label class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Starting Capital</label><div class="mt-1 d-flex align-items-center" style="gap:6px;"><span style="color:var(--muted);font-size:.9rem;">$</span><input type="number" id="paperCapital" value="10000" min="100" step="100" ${dis}></div></div>
             <div class="form-group mb-1"><label class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Risk Level</label><div class="risk-cards mt-2" id="paperRiskCards">${riskHtml}</div></div>
-            <div class="form-group mb-3"><label class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Strategy</label><div class="mt-1"><select id="paperStrategy" ${dis}><option value="bollinger_mean_reversion">Bollinger Mean Reversion</option><option value="momentum_breakout">Momentum Breakout</option><option value="rsi_oversold_bounce">RSI Oversold Bounce</option><option value="rsi_bollinger_combined">RSI + Bollinger Combined</option><option value="ema_crossover_volume">EMA Crossover with Volume</option><option value="macd_histogram_divergence">MACD Histogram Divergence</option><option value="volume_weighted_mean_reversion">Volume-Weighted Mean Reversion</option></select></div></div>
+            <div class="form-group mb-3"><label class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Strategy</label><div class="mt-1"><select id="paperStrategy" ${dis} style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;"><option value="bollinger_mean_reversion">Bollinger Mean Reversion</option><option value="momentum_breakout">Momentum Breakout</option><option value="rsi_oversold_bounce">RSI Oversold Bounce</option><option value="rsi_bollinger_combined">RSI + Bollinger Combined</option><option value="ema_crossover_volume">EMA Crossover with Volume</option><option value="macd_histogram_divergence">MACD Histogram Divergence</option><option value="volume_weighted_mean_reversion">Volume-Weighted Mean Reversion</option></select></div></div>
             <div class="paper-error-alert" id="paperLaunchError"></div>
             </div><div class="ctrl-card-footer"><small class="text-muted" style="font-size:.78rem;">${schedEnabled ? 'Session will trade using scanner signals within market hours.' : '⚠️ Enable the schedule before starting a session.'}</small><button class="btn btn-success px-4" id="paperStartBtn" onclick="startPaperSession()" ${dis}>▶ Start Session</button></div></div></div></div>`;
         }
@@ -2693,7 +2695,7 @@
             const dis = disabled ? 'disabled' : '';
             return `<div class="row mb-4"><div class="col-xl-7 col-lg-9"><div class="ctrl-card"><div class="ctrl-card-header"><span>📈 Run Backtest</span></div><div class="ctrl-card-body">
                 <div class="form-group"><label for="btTickerInput">Tickers</label>
-                <div class="input-group"><input type="text" class="form-control" id="btTickerInput" placeholder="Enter space separated ticker symbol(s)" ${dis}><div class="input-group-append"><button class="btn btn-primary" id="btRunBtn" onclick="runBacktest()" ${dis}>▶ Run Backtest</button></div></div></div>
+                <div class="input-group"><input type="text" id="btTickerInput" placeholder="Enter space separated ticker symbol(s)" ${dis} style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;flex:1 1 auto;width:auto;"><div class="input-group-append"><button class="btn btn-primary" id="btRunBtn" onclick="runBacktest()" ${dis} style="height:36px;font-size:.84rem;padding:0 16px;border-radius:0 8px 8px 0;white-space:nowrap;">▶ Run Backtest</button></div></div></div>
                 <div class="form-group mt-2"><label for="btStrategy" class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Strategy</label><select id="btStrategy" class="form-select form-select-sm" ${dis} style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;"><option value="all">✦ All Strategies (compare)</option><option value="bollinger_mean_reversion">Bollinger Mean Reversion</option><option value="momentum_breakout">Momentum Breakout</option><option value="rsi_oversold_bounce">RSI Oversold Bounce</option><option value="rsi_bollinger_combined">RSI + Bollinger Combined</option><option value="ema_crossover_volume">EMA Crossover with Volume</option><option value="macd_histogram_divergence">MACD Histogram Divergence</option><option value="volume_weighted_mean_reversion">Volume-Weighted Mean Reversion</option></select></div></div>
                 </div></div></div></div>`;
         }
