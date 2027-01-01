@@ -757,21 +757,36 @@
     //   import json
     //   print(df[cols].describe().round(3).to_json())
     // ─────────────────────────────────────────────────────
-    const SUMMARY_STATS = {{ SUMMARY_STATS | safe }};
+    const SUMMARY_STATS = {
+    {
+        SUMMARY_STATS | safe
+    }
+    }
+
 
     // ─────────────────────────────────────────────────────
     // BUCKET_DATA — paste your bucket analysis here
     // Generate from Python:
     //   bucket_perf.reset_index().to_json(orient='records')
     // ─────────────────────────────────────────────────────
-    const BUCKET_DATA = {{ BUCKET_DATA | safe }};
+    const BUCKET_DATA = {
+    {
+        BUCKET_DATA | safe
+    }
+    }
+
 
     // ─────────────────────────────────────────────────────
     // BT_DATA — paste your top signals here
     // Generate from Python:
     //   df.sort_values('Score',ascending=False).head(50).to_json(orient='records')
     // ─────────────────────────────────────────────────────
-    const BT_DATA = {{ BT_DATA | safe }};
+    const BT_DATA = {
+    {
+        BT_DATA | safe
+    }
+    }
+
 
     // ── HELPERS ──────────────────────────────────────────
     const BT_PAGE_SIZE = 20;

@@ -2,7 +2,7 @@
 
 import asyncio
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Literal
 
 import pandas as pd
 from fastapi import Request
@@ -11,7 +11,21 @@ from pydantic import BaseModel
 
 from pytradingbot.api import main
 from pytradingbot.back import backtest
+from pytradingbot.back.backtest import DEFAULT_STRATEGY
 from pytradingbot.constants import LOGGER, env
+from pytradingbot.strategies import STRATEGY_POOL
+
+# All strategies, plus the special "all" sentinel that runs every strategy.
+StrategyName = Literal[
+    "all",
+    "bollinger_mean_reversion",
+    "momentum_breakout",
+    "rsi_oversold_bounce",
+    "rsi_bollinger_combined",
+    "ema_crossover_volume",
+    "macd_histogram_divergence",
+    "volume_weighted_mean_reversion",
+]
 
 
 class BacktestRequest(BaseModel):
@@ -24,11 +38,14 @@ class BacktestRequest(BaseModel):
     tickers: str
     start_date: Optional[str] = None
     end_date: Optional[str] = None
+    # "all" runs every strategy in the pool and returns a per-strategy summary
+    # so the caller can pick the best performer (e.g. for paper trading).
+    strategy: StrategyName = DEFAULT_STRATEGY
 
 
-def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str) -> Dict[str, Any]:
-    """Run backtest and return a serialisable result dict."""
-    df = backtest.run_backtest(tickers, start_date, end_date)
+def _single_backtest(tickers: List[str], start_date: str, end_date: str, strategy: str) -> Dict[str, Any]:
+    """Run backtest for ONE strategy and return a serialisable result dict."""
+    df = backtest.run_backtest(tickers, start_date, end_date, strategy)
     if df.empty:
         return {
             "error": "No results found. Check tickers and date range.",
@@ -39,7 +56,6 @@ def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str) -> Di
         }
 
     total = len(df)
-
     wins, losses, still_open, win_rate = backtest.analyze_with_levels(df)
     wl_ratio = round(wins / losses, 2) if losses > 0 else None
 
@@ -82,16 +98,16 @@ def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str) -> Di
     available = [c for c in wanted_cols if c in df.columns]
     signals_list = []
     for _, row in df.sort_values("Score", ascending=False)[available].iterrows():
-        # noinspection protected-member
         d = {c: backtest._safe(row[c]) for c in available}
         fwd5 = d.get("FWD_5D")
-        d["Result"] = "WIN" if (fwd5 or 0 > 0) else "LOSS"
+        d["Result"] = "WIN" if (fwd5 is not None and fwd5 > 0) else "LOSS"
         signals_list.append(d)
 
     mean_change_raw = df["Change"].apply(main.normalize_change).mean()
 
     return {
         "error": None,
+        "strategy": strategy,
         "stats": {
             "total_signals": total,
             "score_min": round(float(df["Score"].min()), 1),
@@ -107,8 +123,34 @@ def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str) -> Di
         },
         "correlation": correlation,
         "bucket_perf": bucket_perf,
-        "signals": signals_list,
+        "signals": signals_list[:50],
     }
+
+
+def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str, strategy: str) -> Dict[str, Any]:
+    """Run backtest and return a serialisable result dict.
+
+    If strategy == "all", every strategy in STRATEGY_POOL is run and the
+    results are returned under "all_strategies", sorted by win_rate desc.
+    """
+    if strategy == "all":
+        per_strategy: Dict[str, Dict[str, Any]] = {}
+        for strat_name in STRATEGY_POOL:
+            per_strategy[strat_name] = _single_backtest(tickers, start_date, end_date, strat_name)
+        # Sort by win_rate descending so the best strategy is first.
+        ranked = sorted(
+            per_strategy.items(),
+            key=lambda kv: (kv[1].get("stats") or {}).get("win_rate", 0) or 0,
+            reverse=True,
+        )
+        best_strategy, best_result = ranked[0] if ranked else (None, None)
+        return {
+            "error": None,
+            "strategy": "all",
+            "best_strategy": best_strategy,
+            "all_strategies": dict(ranked),
+        }
+    return _single_backtest(tickers, start_date, end_date, strategy)
 
 
 async def backtest_run(request: Request, body: BacktestRequest) -> JSONResponse:
@@ -122,6 +164,7 @@ async def backtest_run(request: Request, body: BacktestRequest) -> JSONResponse:
 
     start_date = body.start_date or backtest.START_DATE
     end_date = body.end_date or backtest.END_DATE
+    strategy = body.strategy or backtest.DEFAULT_STRATEGY
 
     request.app.state.backtest_running = True
     request.app.state.backtest_result = None
@@ -131,7 +174,7 @@ async def backtest_run(request: Request, body: BacktestRequest) -> JSONResponse:
 
     async def _task() -> None:
         try:
-            result = await asyncio.to_thread(_run_backtest_sync, tickers, start_date, end_date)
+            result = await asyncio.to_thread(_run_backtest_sync, tickers, start_date, end_date, strategy)
             request.app.state.backtest_result = result
             if result.get("error"):
                 request.app.state.backtest_error = result["error"]
@@ -153,6 +196,8 @@ async def backtest_status(request: Request) -> JSONResponse:
     return JSONResponse(
         {
             "running": getattr(request.app.state, "backtest_running", False),
+            "strategy": getattr(request.app.state, "backtest_strategy", None),
+            "available_strategies": list(STRATEGY_POOL.keys()),
             "result": getattr(request.app.state, "backtest_result", None),
             "error": getattr(request.app.state, "backtest_error", None),
             "tickers": getattr(request.app.state, "backtest_tickers", []),

@@ -21,6 +21,7 @@ class StartPaperRequest(BaseModel):
     risk_level: int = Field(..., ge=1, le=3, description="1=Conservative 2=Moderate 3=Aggressive")
     duration_days: int = Field(..., ge=1, le=7, description="Session duration in days (1–7)")
     starting_capital: float = Field(default=10_000.0, gt=0, description="Starting paper capital in USD")
+    strategy: str = Field(default="bollinger_mean_reversion", description="Quantitative strategy to trade")
 
 
 def _hold_time_str(entry_time_iso: str) -> str:
@@ -75,11 +76,17 @@ async def paper_status(request: Request) -> JSONResponse:
         for ticker, pos in positions.items()
     ]
 
+    strategies = getattr(request.app.state, "available_strategies", None) or [
+        {"id": k, "label": k, "win_rate": None, "description": ""}
+        for k in __import__("pytradingbot.strategies", fromlist=["STRATEGY_POOL"]).STRATEGY_POOL.keys()
+    ]
     return JSONResponse(
         {
             "is_running": raw.get("is_running", False),
             "schedule_enabled": schedule_enabled,
             "risk_level": session.get("risk_level"),
+            "strategy": raw.get("strategy"),
+            "strategies": strategies,
             "duration_days": session.get("duration_days"),
             "started_at": session.get("started_at"),
             "starting_capital": session.get("capital"),
@@ -110,6 +117,7 @@ async def paper_start(request: Request, body: StartPaperRequest) -> JSONResponse
             duration_days=body.duration_days,
             capital=body.starting_capital,
             schedule_enabled=schedule_enabled,
+            strategy=body.strategy,
         )
         LOGGER.info("Paper trading session started via API.")
         return JSONResponse({"status": "started", "session": session}, status_code=202)

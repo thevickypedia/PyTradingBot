@@ -96,8 +96,8 @@ class EnvConfig(PydanticEnvConfig):
     scan_cooldown_seconds: int = Field(60, ge=30, le=3600, description="Cooldown period in seconds between scans")
 
     # Credentials
-    username: str
-    password: str
+    username: str | None = None
+    password: str | None = None
     timeout: int = 3600
 
     telegram_bot_token: str | None = None
@@ -147,10 +147,10 @@ class Config:
         "Country": "USA",
         "Average Volume": "Over 500K",
         "Price": "Under $50",
-        "Relative Volume": "Over 2",
-        "Gap": "Up",
-        "Change": "Up 5%",
-        "RSI (14)": "Not Overbought (<60)",
+        "Relative Volume": "Over 1",
+        "Gap": "Down / Flat",
+        "Change": "Up / Flat (<3%)",
+        "RSI (14)": "Oversold (<40) or Neutral",
     }
 
     TEMPLATES_DIR: pathlib.Path = pathlib.Path(__file__).parent / "templates"

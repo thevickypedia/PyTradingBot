@@ -47,10 +47,13 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
+import pandas as pd
+
 from pytradingbot.api import main
 from pytradingbot.constants import LOGGER, env
 from pytradingbot.paper import paper_storage
 from pytradingbot.pool import resilience, storage
+from pytradingbot.strategies import STRATEGY_POOL
 
 # --------------------------------------------------------------------------- #
 # Risk configuration
@@ -59,52 +62,52 @@ RISK_CONFIG: Dict[int, Dict[str, Any]] = {
     1: {
         "name": "Conservative",
         "description": (
-            "STRONG BUY only · Score ≥ 70 · RSI 45–58 · EMA cross required · "
-            "5 % position · −5 % stop · +8 % target · 48 h max hold"
+            "STRONG BUY / BUY · Score ≥ 65 · RSI 38–50 (Dip buy) · EMA cross required · "
+            "5 % position · −4 % stop · +10 % target · 48 h max hold"
         ),
-        "min_score": 70,
-        "td_signals": ["STRONG BUY"],
-        "rsi_min": 45,
-        "rsi_max": 58,
+        "min_score": 65,
+        "td_signals": ["STRONG BUY", "BUY"],
+        "rsi_min": 38,
+        "rsi_max": 50,
         "require_ema_cross": True,
         "position_pct": 0.05,
-        "stop_loss_pct": 0.05,
-        "take_profit_pct": 0.08,
+        "stop_loss_pct": 0.04,
+        "take_profit_pct": 0.10,
         "max_hold_hours": 48,
-        "disaster_pct": 0.08,
+        "disaster_pct": 0.06,
     },
     2: {
         "name": "Moderate",
         "description": (
-            "STRONG BUY or BUY · Score ≥ 60 · RSI 45–65 · " "10 % position · −8 % stop · +15 % target · 60 h max hold"
+            "STRONG BUY, BUY or NEUTRAL · Score ≥ 55 · RSI 35–55 (Pullback) · "
+            "10 % position · −6 % stop · +15 % target · 60 h max hold"
         ),
-        "min_score": 60,
-        "td_signals": ["STRONG BUY", "BUY"],
-        "rsi_min": 45,
-        "rsi_max": 65,
+        "min_score": 55,
+        "td_signals": ["STRONG BUY", "BUY", "NEUTRAL"],
+        "rsi_min": 35,
+        "rsi_max": 55,
         "require_ema_cross": False,
         "position_pct": 0.10,
-        "stop_loss_pct": 0.08,
+        "stop_loss_pct": 0.06,
         "take_profit_pct": 0.15,
         "max_hold_hours": 60,
-        "disaster_pct": 0.15,
+        "disaster_pct": 0.10,
     },
     3: {
         "name": "Aggressive",
         "description": (
-            "STRONG BUY, BUY or NEUTRAL · Score ≥ 50 · RSI 45–70 · "
-            "20 % position · −12 % stop · +25 % target · 72 h max hold"
+            "Any signal · Score ≥ 45 · RSI 30–60 · " "20 % position · −8 % stop · +20 % target · 72 h max hold"
         ),
-        "min_score": 50,
-        "td_signals": ["STRONG BUY", "BUY", "NEUTRAL"],
-        "rsi_min": 45,
-        "rsi_max": 70,
+        "min_score": 45,
+        "td_signals": ["STRONG BUY", "BUY", "NEUTRAL", "WEAK - WAIT"],
+        "rsi_min": 30,
+        "rsi_max": 60,
         "require_ema_cross": False,
         "position_pct": 0.20,
-        "stop_loss_pct": 0.12,
-        "take_profit_pct": 0.25,
+        "stop_loss_pct": 0.08,
+        "take_profit_pct": 0.20,
         "max_hold_hours": 72,
-        "disaster_pct": 0.25,
+        "disaster_pct": 0.15,
     },
 }
 
@@ -149,6 +152,7 @@ class PaperTradingEngine:
         duration_days: int,
         capital: float,
         schedule_enabled: bool,
+        strategy: str = "bollinger_mean_reversion",
     ) -> Dict[str, Any]:
         """Start paper trading session.
 
@@ -168,6 +172,8 @@ class PaperTradingEngine:
             raise ValueError("A paper trading session is already in progress.")
         if risk_level not in RISK_CONFIG:
             raise ValueError(f"Invalid risk level {risk_level}. Must be 1, 2, or 3.")
+        if strategy not in STRATEGY_POOL:
+            raise ValueError(f"Invalid strategy '{strategy}'. Must be one of: {', '.join(STRATEGY_POOL.keys())}")
         if not (1 <= duration_days <= 7):
             raise ValueError("Duration must be between 1 and 7 days.")
         if capital <= 0:
@@ -177,6 +183,7 @@ class PaperTradingEngine:
         self._session = {
             "id": session_id,
             "risk_level": risk_level,
+            "strategy": strategy,
             "capital": capital,
             "status": "running",
             "started_at": _ts(),
@@ -186,6 +193,7 @@ class PaperTradingEngine:
             "final_capital": None,
         }
         self._cfg = RISK_CONFIG[risk_level]
+        self._strategy = strategy
         self._available_capital = capital
         self._positions = {}
         self._stop_event.clear()
@@ -231,6 +239,7 @@ class PaperTradingEngine:
             "unrealised_pnl": round(current_value - initial, 2),
             "is_running": self.is_running,
             "risk_config": RISK_CONFIG,
+            "strategy": getattr(self, "_strategy", None),
         }
 
     # ------------------------------------------------------------------ #
@@ -324,7 +333,13 @@ class PaperTradingEngine:
 
             td_signal = str(stock.get("TD_Signal", ""))
             rsi = float(stock.get("RSI") or 0)
+            # Recompute score with the selected strategy (DB stores last-scored score)
             score = int(stock.get("Score") or 0)
+            if self._strategy:
+                try:
+                    score = int(main.score_stock(pd.Series(stock), self._strategy))
+                except Exception:
+                    pass
             ema_cross = str(stock.get("EMA_Cross", ""))
             scan_price = float(stock.get("Price") or 0)
 

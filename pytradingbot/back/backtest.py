@@ -15,9 +15,17 @@ from pytradingbot.pool import resilience
 # ---------------- CONFIG ----------------
 TODAY = datetime.now(env.tz)
 FORWARD_DAYS = [1, 3, 5]
+DEFAULT_STRATEGY = "bollinger_mean_reversion"
 INITIAL_CAPITAL = 10_000
 END_DATE = (TODAY - timedelta(days=5)).strftime("%Y-%m-%d")
 START_DATE = TODAY.replace(year=TODAY.year - 3).strftime("%Y-%m-%d")
+
+# Quantitative Mean-Reversion Strategy parameters (backtest & paper trading)
+MIN_RSI = 30
+MAX_RSI = 45
+BB_LOWER_BAND_PCT = 0.10
+BB_UPPER_BAND_PCT = 0.80
+MACRO_UPTREND_REQUIRED = True
 
 OUTPUT_DIR = "backtest_output"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -35,7 +43,7 @@ def compute_rsi(series: pd.Series, period: int = 14) -> pd.Series:
 
 
 def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
-    """Compute RSI, true ATR, Change, EMA and SMA indicators on a daily OHLCV DataFrame."""
+    """Compute RSI, true ATR, Change, EMA, SMA and Bollinger Bands indicators on daily OHLCV."""
     df = df.copy()
     df["RSI"] = compute_rsi(df["Close"])
     df["ATR"] = main.compute_atr(df)  # Wilder's True Range ATR from main.py
@@ -44,10 +52,17 @@ def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
     df["EMA21"] = df["Close"].ewm(span=21, adjust=False).mean()
     df["EMA50"] = df["Close"].ewm(span=50, adjust=False).mean()
     df["EMA200"] = df["Close"].ewm(span=200, adjust=False).mean()
+
+    # Bollinger Bands (20-period, 2 std dev)
+    df["SMA20"] = df["Close"].rolling(20).mean()
+    df["STD20"] = df["Close"].rolling(20).std()
+    df["BB_Upper"] = df["SMA20"] + (2 * df["STD20"])
+    df["BB_Lower"] = df["SMA20"] - (2 * df["STD20"])
+    df["BB_Pct"] = (df["Close"] - df["BB_Lower"]) / (df["BB_Upper"] - df["BB_Lower"])
     return df
 
 
-def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
+def compute_signals(df: pd.DataFrame, strategy: str = "bollinger_mean_reversion") -> pd.DataFrame:
     """Walk forward through the DataFrame generating signals and forward returns.
 
     For each row from index 50 onward, use a 30-candle window before it to
@@ -93,7 +108,7 @@ def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
             row["SMA50"] = ema200
 
             row["Date"] = df.index[idx].strftime("%Y-%m-%d")
-            row["Score"] = main.score_stock(row)
+            row["Score"] = main.score_stock(row, strategy)
 
             # Compute trade levels per row so win-rate analysis works
             levels = main.compute_trade_levels(row)
@@ -117,7 +132,7 @@ def compute_signals(df: pd.DataFrame) -> pd.DataFrame:
 
 
 # ----------------- WORKER -----------------
-def worker(ticker: str, start: str, end: str) -> pd.DataFrame:
+def worker(ticker: str, start: str, end: str, strategy: str = "bollinger_mean_reversion") -> pd.DataFrame:
     """Download, indicator-enrich and signal-compute one ticker."""
     LOGGER.info("Processing %s", ticker)
     df = resilience.fetch_ohlcv(ticker, start=start, end=end)
@@ -128,14 +143,16 @@ def worker(ticker: str, start: str, end: str) -> pd.DataFrame:
     df = compute_indicators(df)
     df = df.dropna()  # drop NaN rows from rolling windows
 
-    res = compute_signals(df)
+    res = compute_signals(df, strategy)
     if res.empty:
         LOGGER.warning("No signals for %s, skipping.", ticker)
     return res
 
 
 # ---------------- BACKTEST ----------------
-def run_backtest(tickers: List[str], start_date: str, end_date: str) -> pd.DataFrame:
+def run_backtest(
+    tickers: List[str], start_date: str, end_date: str, strategy: str = "bollinger_mean_reversion"
+) -> pd.DataFrame:
     """Download data, compute indicators and signals for all tickers.
 
     Args:
@@ -150,7 +167,7 @@ def run_backtest(tickers: List[str], start_date: str, end_date: str) -> pd.DataF
     processes = {
         ticker: ThreadPool(processes=1).apply_async(
             func=worker,
-            args=(ticker, start_date, end_date),
+            args=(ticker, start_date, end_date, strategy),
         )
         for ticker in tickers
     }
@@ -171,15 +188,21 @@ def run_backtest(tickers: List[str], start_date: str, end_date: str) -> pd.DataF
 
 
 # ---------------- WIN RATE ANALYSIS ----------------
-def analyze_with_levels(df: pd.DataFrame) -> Tuple[int, int, int, float | int]:
+def analyze_with_levels(df: pd.DataFrame, min_score: int = 50) -> Tuple[int, int, int, float | int]:
     """Simulate trade outcomes using stop loss and take profit levels.
+
+    Only rows with Score >= min_score are considered as actual signals,
+    so the win rate reflects the strategy's real performance.
 
     Args:
         df: Backtest DataFrame with Entry, Stop_Loss, Take_Profit and FWD_5D columns.
+        min_score: Minimum score threshold to count a row as a signal.
     """
     wins, losses, still_open = 0, 0, 0
 
     for _, row in df.iterrows():
+        if float(row.get("Score", 0)) < min_score:
+            continue
         entry = row.get("Entry") or row.get("Close", 0)
         stop = row.get("Stop_Loss")
         target = row.get("Take_Profit")
@@ -363,7 +386,8 @@ def generate_html(df: pd.DataFrame) -> None:
     wins = sum(
         1
         for _, r in df.iterrows()
-        if r.get("Entry")
+        if float(r.get("Score", 0)) >= 50
+        and r.get("Entry")
         and r.get("Stop_Loss")
         and r.get("Take_Profit")
         and float(r.get("Entry", 0)) * (1 + float(r.get("FWD_5D", 0)) / 100) >= float(r.get("Take_Profit", 0))
@@ -371,7 +395,8 @@ def generate_html(df: pd.DataFrame) -> None:
     losses = sum(
         1
         for _, r in df.iterrows()
-        if r.get("Entry")
+        if float(r.get("Score", 0)) >= 50
+        and r.get("Entry")
         and r.get("Stop_Loss")
         and r.get("Take_Profit")
         and float(r.get("Entry", 0)) * (1 + float(r.get("FWD_5D", 0)) / 100) <= float(r.get("Stop_Loss", 0))

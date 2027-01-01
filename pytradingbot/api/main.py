@@ -11,6 +11,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from pytradingbot.constants import LOGGER, config, env
 from pytradingbot.pool import resilience, tickers
+from pytradingbot.strategies import STRATEGY_POOL
 
 FILTERED_COLUMNS = [
     "Source",
@@ -28,7 +29,6 @@ FILTERED_COLUMNS = [
     "Latest_News",
     "Insider_Action",
 ]
-
 
 # TODO: Move this to module level
 #   Most functions can become asynchronous
@@ -221,115 +221,24 @@ def compute_trade_levels(row: pd.Series) -> pd.Series:
     return pd.Series({"Entry": price, "Stop_Loss": stop_loss, "Take_Profit": take_profit, "Risk_Reward": risk_reward})
 
 
-def score_stock(row: pd.Series) -> int:
-    """Score a stock based on momentum, volume, RSI, ATR, candles and insider action.
+def score_stock(row: pd.Series, strategy: str = "bollinger_mean_reversion") -> int:
+    """Score a stock using the selected quantitative strategy.
+
+    Delegates to the STRATEGY_POOL registry. Each strategy implements a
+    `compute_score(row)` function returning an integer score.
 
     Args:
         row: DataFrame row with all enriched columns.
+        strategy: Name of the strategy to use from STRATEGY_POOL.
 
     Returns:
-        int:
-        Score representing the stock's technical and insider signals.
+        int: Score representing the stock's technical signals.
     """
-    score = 0
-
-    # Normalize change to real percentage regardless of source
-    change = normalize_change(row.get("Change", 0))
-
-    volume = _f(row.get("Volume"))
-    rsi = _f(row.get("RSI"), 50)
-    atr = _f(row.get("ATR"))
-    price = _f(row.get("Price", row.get("Close")), 1)
-
-    # ---- VOLUME CONVICTION (max 25 pts) ----
-    if volume > 5_000_000:
-        score += 25
-    elif volume > 2_000_000:
-        score += 15
-    elif volume > 500_000:
-        score += 10
-
-    # ---- MOMENTUM (max 20 pts) ----
-    # Reward early moves (3-8%), penalize extended (>15%) and negative
-    if 3 <= change <= 8:
-        score += 20
-    elif 8 < change <= 15:
-        score += 10
-    elif change > 15:
-        score += 0  # likely a top, no reward
-    elif change < 0:
-        score -= 10
-
-    # ---- RSI ENTRY ZONE (max 25 pts) ----
-    # Best entries are RSI 45-58: momentum building, not exhausted
-    if 45 <= rsi <= 58:
-        score += 25
-    elif 58 < rsi <= 65:
-        score += 15
-    elif 65 < rsi <= 70:
-        score += 5
-    elif rsi > 70:
-        score -= 20  # overbought
-    elif rsi < 40:
-        score -= 10  # weak, no momentum
-
-    # ---- ATR QUALITY (max 15 pts) ----
-    # Reward stocks with 2-5% ATR relative to price: enough to profit, not too wild
-    atr_pct = (atr / price * 100) if price > 0 else 0
-    if 2 <= atr_pct <= 5:
-        score += 15
-    elif 1 <= atr_pct < 2:
-        score += 8
-    elif 5 < atr_pct <= 15:
-        score += 0  # too volatile to score positively
-    elif atr_pct > 15:
-        score -= 10  # extreme volatility — penny-stock behavior
-
-    # ---- CANDLE CONFLUENCE (max 20 pts) ----
-    td = str(row.get("TD_Signal", ""))
-    yf_sig = str(row.get("YF_Signal", ""))
-    trend = str(row.get("TD_Trend", ""))
-    ema = str(row.get("EMA_Cross", ""))
-
-    if td == "STRONG BUY" and yf_sig == "STRONG BUY" and ema == "CROSS UP":
-        score += 20
-    elif td in ["STRONG BUY", "BUY"] and yf_sig in ["STRONG BUY", "BUY"]:
-        score += 12
-    elif td == "BUY" and trend == "UPTREND":
-        score += 8
-    elif td == "SELL" or yf_sig == "SELL":
-        score -= 20
-    elif td == "WEAK - WAIT" and yf_sig == "WEAK - WAIT":
-        score -= 5
-
-    # ---- INSIDER ACTION (max 15 pts) ----
-    insider = str(row.get("Insider_Action", ""))
-    if "Buy" in insider and "Proposed" not in insider:
-        score += 15  # genuine buy = strong signal
-    elif "Proposed" in insider and "Sale" not in insider:
-        score += 5  # scheduled buy, mild positive
-    elif "Proposed Sale" in insider:
-        score -= 5  # scheduled sale, mild negative
-    elif "Sale" in insider and "Proposed" not in insider:
-        score -= 15  # genuine sale = red flag
-
-    # ---- TREND CONFIRMATION (max 10 pts) ----
-    # SMA20/SMA50 from Finviz; missing or invalid values become NaN.
-    sma20_raw = pd.to_numeric(row.get("SMA20", float("nan")), errors="coerce")
-    sma50_raw = pd.to_numeric(row.get("SMA50", float("nan")), errors="coerce")
-
-    sma20 = float(sma20_raw) if pd.notna(sma20_raw) else 0.0
-    sma50 = float(sma50_raw) if pd.notna(sma50_raw) else 0.0
-
-    if sma20 > 0 and sma50 > 0:
-        if sma50 < sma20 < price:
-            score += 10  # price above both MAs, short above long — strong uptrend
-        elif sma20 > sma50:
-            score += 5  # MAs bullish aligned but price hasn't broken above yet
-        elif sma20 < sma50:
-            score -= 10  # short MA below long MA — underlying downtrend
-
-    return score
+    fn = STRATEGY_POOL.get(strategy)
+    if fn is None:
+        LOGGER.warning("Unknown strategy %r, falling back to bollinger_mean_reversion", strategy)
+        fn = STRATEGY_POOL["bollinger_mean_reversion"]
+    return int(fn(row))
 
 
 def get_signals(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, bool]:
@@ -454,7 +363,12 @@ def _screen(cls, filters):
     return s.screener_view()
 
 
-def builder(filepath: str | None = None, filters: dict | None = None, use_template: bool = True) -> pd.DataFrame:
+def builder(
+    filepath: str | None = None,
+    filters: dict | None = None,
+    use_template: bool = True,
+    strategy: str = "bollinger_mean_reversion",
+) -> pd.DataFrame:
     """Build enriched trading signal dataframe from Finviz scan + custom tickers.
 
     Args:
@@ -496,7 +410,7 @@ def builder(filepath: str | None = None, filters: dict | None = None, use_templa
         merged_df[col] = resilience.num(merged_df[col])
 
     merged_df = merged_df[merged_df["RSI"].isna() | (merged_df["RSI"] < 70)]
-    merged_df["Score"] = merged_df.apply(score_stock, axis=1)
+    merged_df["Score"] = merged_df.apply(lambda row: score_stock(row, strategy), axis=1)
     merged_df["Source"] = "Finviz"
 
     # Custom tickers not already in scan

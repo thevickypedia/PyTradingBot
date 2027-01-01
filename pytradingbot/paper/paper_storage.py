@@ -18,37 +18,101 @@ def _ensure_schema() -> None:
         c = conn.cursor()
         c.execute(
             """
-            CREATE TABLE IF NOT EXISTS paper_sessions (
-                id            TEXT PRIMARY KEY,
-                risk_level    INTEGER NOT NULL,
-                capital       REAL    NOT NULL,
-                status        TEXT    NOT NULL,
-                started_at    TEXT    NOT NULL,
-                ended_at      TEXT,
-                duration_days INTEGER NOT NULL,
-                final_pnl     REAL,
-                final_capital REAL,
-                created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            CREATE TABLE IF NOT EXISTS paper_sessions
+            (
+                id
+                TEXT
+                PRIMARY
+                KEY,
+                risk_level
+                INTEGER
+                NOT
+                NULL,
+                capital
+                REAL
+                NOT
+                NULL,
+                status
+                TEXT
+                NOT
+                NULL,
+                started_at
+                TEXT
+                NOT
+                NULL,
+                ended_at
+                TEXT,
+                duration_days
+                INTEGER
+                NOT
+                NULL,
+                final_pnl
+                REAL,
+                final_capital
+                REAL,
+                created_at
+                TIMESTAMP
+                DEFAULT
+                CURRENT_TIMESTAMP
             )
             """
         )
         c.execute(
             """
-            CREATE TABLE IF NOT EXISTS paper_trades (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                session_id  TEXT    NOT NULL,
-                ticker      TEXT    NOT NULL,
-                action      TEXT    NOT NULL,
-                price       REAL    NOT NULL,
-                shares      REAL    NOT NULL,
-                value       REAL    NOT NULL,
-                scan_score  INTEGER,
-                reason      TEXT,
-                pnl         REAL,
-                timestamp   TEXT    NOT NULL,
-                created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (session_id) REFERENCES paper_sessions(id)
+            CREATE TABLE IF NOT EXISTS paper_trades
+            (
+                id
+                INTEGER
+                PRIMARY
+                KEY
+                AUTOINCREMENT,
+                session_id
+                TEXT
+                NOT
+                NULL,
+                ticker
+                TEXT
+                NOT
+                NULL,
+                action
+                TEXT
+                NOT
+                NULL,
+                price
+                REAL
+                NOT
+                NULL,
+                shares
+                REAL
+                NOT
+                NULL,
+                value
+                REAL
+                NOT
+                NULL,
+                scan_score
+                INTEGER,
+                reason
+                TEXT,
+                pnl
+                REAL,
+                timestamp
+                TEXT
+                NOT
+                NULL,
+                created_at
+                TIMESTAMP
+                DEFAULT
+                CURRENT_TIMESTAMP,
+                FOREIGN
+                KEY
+            (
+                session_id
+            ) REFERENCES paper_sessions
+            (
+                id
             )
+                )
             """
         )
         conn.commit()

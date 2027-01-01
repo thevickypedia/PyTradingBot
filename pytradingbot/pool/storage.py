@@ -26,24 +26,48 @@ def _ensure_schema() -> None:
         # Create scans table if it doesn't exist
         cursor.execute(
             """
-            CREATE TABLE IF NOT EXISTS scans (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                timestamp TEXT UNIQUE NOT NULL,
-                data TEXT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            CREATE TABLE IF NOT EXISTS scans
+            (
+                id
+                INTEGER
+                PRIMARY
+                KEY
+                AUTOINCREMENT,
+                timestamp
+                TEXT
+                UNIQUE
+                NOT
+                NULL,
+                data
+                TEXT
+                NOT
+                NULL,
+                created_at
+                TIMESTAMP
+                DEFAULT
+                CURRENT_TIMESTAMP
             )
-        """
+            """
         )
 
         # Create schedule table if it doesn't exist
         cursor.execute(
             """
-            CREATE TABLE IF NOT EXISTS schedule (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
+            CREATE TABLE IF NOT EXISTS schedule
+            (
+                id
+                INTEGER
+                PRIMARY
+                KEY
+                CHECK
+            (
+                id =
+                1
+            ),
                 config TEXT NOT NULL,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """
+                )
+            """
         )
 
         conn.commit()
