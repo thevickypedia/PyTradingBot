@@ -1,6 +1,34 @@
 Release Notes
 =============
 
+v0.2.0 (12/31/2026)
+-------------------
+- `8cecea5 <https://github.com/thevickypedia/PyTradingBot/commit/8cecea5b115ff8c27b592e2d51ff385f0f1a0a05>`_ chore: Release ``v0.2.0``
+- `95581ea <https://github.com/thevickypedia/PyTradingBot/commit/95581ea20f89cfef4de47033d17ff9672385ead4>`_ fix: Update packages section in the project metadata
+- `f4f0ab2 <https://github.com/thevickypedia/PyTradingBot/commit/f4f0ab2f61077e2a60ef8fa8a4a38a730e734bb6>`_ fix: Bump all dependencies and move them to requirements.txt
+- `6f19d6a <https://github.com/thevickypedia/PyTradingBot/commit/6f19d6a7d8d050452c167ac13cdf55a34b1ca913>`_ refactor: Move modules to individual directories for better isolation
+- `927e6aa <https://github.com/thevickypedia/PyTradingBot/commit/927e6aaf8f43a94d9ccebf17dfabe5ee3d63eb15>`_ feat: Allow ``ticker_hyperlink_template`` to be user-configurable
+- `7000edf <https://github.com/thevickypedia/PyTradingBot/commit/7000edf108da08da4ff764354ea255e7f615a427>`_ feat: Include href for stock tickers
+- `32ebc1a <https://github.com/thevickypedia/PyTradingBot/commit/32ebc1acfe2848cc509009d5d022ee20de510d2f>`_ refactor: Improve code reusability and resolve lint warnings
+- `0a780a3 <https://github.com/thevickypedia/PyTradingBot/commit/0a780a3e6dc899bb59788e184513e515d2221a0e>`_ perf: Improve schedule validations and error messages
+- `1ba9c13 <https://github.com/thevickypedia/PyTradingBot/commit/1ba9c131462d62033811ec16e23e8d331e55db5f>`_ refactor: Create a custom ``pydantic.BaseSettings`` model to prioritize dotenv over env vars
+- `ac5cfb5 <https://github.com/thevickypedia/PyTradingBot/commit/ac5cfb5977dd7423e6e56896e25f9b0a65d7c4be>`_ perf: Onboard pydantic to load env vars
+- `747054c <https://github.com/thevickypedia/PyTradingBot/commit/747054c6f92c41c115144d94bfe036ab84960acc>`_ feat: Make entire project timezone aware based off of env vars
+- `bc955e3 <https://github.com/thevickypedia/PyTradingBot/commit/bc955e3cb0c73d5d0f9fdc51e9b7fa7ee82cd621>`_ refactor: Re-use jinja2 env and templates; add TODOs for future iterations
+- `6c24a5b <https://github.com/thevickypedia/PyTradingBot/commit/6c24a5b23465b4fe6156ecd45c4027099cd4c36a>`_ feat: Create new templates for backtest and main report
+- `3dac1b7 <https://github.com/thevickypedia/PyTradingBot/commit/3dac1b706c2a8b83057657843c2fb2f7165c9e40>`_ feat: Create new templates for backtest and main report
+- `b14a5ed <https://github.com/thevickypedia/PyTradingBot/commit/b14a5ed503fe173b99e3c56aa131499a193f9893>`_ perf: Improve overall project resiliency and fix UI bugs along with recovery statistics
+- `728176f <https://github.com/thevickypedia/PyTradingBot/commit/728176fe4da44baf8b1eaa012b3ed9667f211ccb>`_ fix: Update breaking changes caused by finviz update and uiauth update
+- `bfdbc5a <https://github.com/thevickypedia/PyTradingBot/commit/bfdbc5ace648e4c89d9b76c5d899b2a859a542d4>`_ chore: Bump dependency versions
+- `1706384 <https://github.com/thevickypedia/PyTradingBot/commit/170638415bd3ae942b712de94312a8887ec02db0>`_ refactor: Remove telegram notification for fallback signals
+- `a6feb9d <https://github.com/thevickypedia/PyTradingBot/commit/a6feb9d2e07dab9f9266b6829ca5222c9de66896>`_ feat: Include an option to set custom ``timeout`` for authentication expiry
+- `cfb6e30 <https://github.com/thevickypedia/PyTradingBot/commit/cfb6e3092dfddb0840bab3dc1284ff236f5d552d>`_ refactor: Move paper trading module as part of ``pytradingbot`` module
+- `3e98751 <https://github.com/thevickypedia/PyTradingBot/commit/3e98751a2e695b71c3e1fab69dcf3e2477dfacea>`_ chore: Update dependency in project metadata
+- `39d80de <https://github.com/thevickypedia/PyTradingBot/commit/39d80deddc1e103c95ae9f58f019795aca821bcb>`_ refactor: Move all imports in backtest_routes to top-level
+- `4f7a0b4 <https://github.com/thevickypedia/PyTradingBot/commit/4f7a0b4477a247e6075a104e03ca913dacb49249>`_ feat: Add backest controls to main dashboard
+- `bdc7550 <https://github.com/thevickypedia/PyTradingBot/commit/bdc75507bd9c8bd0cf26cff141580c174d0fa33a>`_ feat: Include paper trading ability controlled through UI
+- `08ac2da <https://github.com/thevickypedia/PyTradingBot/commit/08ac2dac272412de0dc7804ec8cf171ada6d404c>`_ Update release notes
+
 v0.1.2 (04/26/2026)
 -------------------
 - `b4e8421 <https://github.com/thevickypedia/PyTradingBot/commit/b4e8421adb76c86dd1d55ac287d8f8b3d6cf3b2c>`_ chore: Release ``v0.1.2``
