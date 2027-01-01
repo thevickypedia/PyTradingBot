@@ -153,6 +153,7 @@ class PaperTradingEngine:
         capital: float,
         schedule_enabled: bool,
         strategy: str = "bollinger_mean_reversion",
+        tickers: str = "all",
     ) -> Dict[str, Any]:
         """Start paper trading session.
 
@@ -184,6 +185,7 @@ class PaperTradingEngine:
             "id": session_id,
             "risk_level": risk_level,
             "strategy": strategy,
+            "tickers": tickers,
             "capital": capital,
             "status": "running",
             "started_at": _ts(),
@@ -194,6 +196,7 @@ class PaperTradingEngine:
         }
         self._cfg = RISK_CONFIG[risk_level]
         self._strategy = strategy
+        self._tickers = tickers
         self._available_capital = capital
         self._positions = {}
         self._stop_event.clear()
@@ -240,6 +243,7 @@ class PaperTradingEngine:
             "is_running": self.is_running,
             "risk_config": RISK_CONFIG,
             "strategy": getattr(self, "_strategy", None),
+            "tickers": getattr(self, "_tickers", "all"),
         }
 
     # ------------------------------------------------------------------ #
@@ -326,9 +330,15 @@ class PaperTradingEngine:
             LOGGER.debug("Paper trading: no scan data available.")
             return
 
+        allowed = None
+        if getattr(self, "_tickers", "all") and self._tickers.strip().lower() != "all":
+            allowed = set(t.strip().upper() for t in self._tickers.split() if t.strip())
+
         for stock in latest_data:
             ticker = stock.get("Ticker")
             if not ticker or ticker in self._positions:
+                continue
+            if allowed is not None and ticker.upper() not in allowed:
                 continue
 
             td_signal = str(stock.get("TD_Signal", ""))

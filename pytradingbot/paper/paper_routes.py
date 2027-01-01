@@ -22,6 +22,7 @@ class StartPaperRequest(BaseModel):
     duration_days: int = Field(..., ge=1, le=7, description="Session duration in days (1–7)")
     starting_capital: float = Field(default=10_000.0, gt=0, description="Starting paper capital in USD")
     strategy: str = Field(default="bollinger_mean_reversion", description="Quantitative strategy to trade")
+    tickers: str = Field(default="all", description="Space-separated tickers to trade; 'all' uses every scan result")
 
 
 def _hold_time_str(entry_time_iso: str) -> str:
@@ -86,6 +87,7 @@ async def paper_status(request: Request) -> JSONResponse:
             "schedule_enabled": schedule_enabled,
             "risk_level": session.get("risk_level"),
             "strategy": raw.get("strategy"),
+            "tickers": raw.get("tickers"),
             "strategies": strategies,
             "duration_days": session.get("duration_days"),
             "started_at": session.get("started_at"),
@@ -118,6 +120,7 @@ async def paper_start(request: Request, body: StartPaperRequest) -> JSONResponse
             capital=body.starting_capital,
             schedule_enabled=schedule_enabled,
             strategy=body.strategy,
+            tickers=body.tickers,
         )
         LOGGER.info("Paper trading session started via API.")
         return JSONResponse({"status": "started", "session": session}, status_code=202)
@@ -146,6 +149,7 @@ async def paper_history() -> JSONResponse:
             {
                 "session_id": s["id"],
                 "risk_level": s["risk_level"],
+                "tickers": s.get("tickers"),
                 "duration_days": s["duration_days"],
                 "starting_capital": s["capital"],
                 "final_pnl": s.get("final_pnl"),
