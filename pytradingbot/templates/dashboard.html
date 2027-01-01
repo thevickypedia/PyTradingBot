@@ -2537,6 +2537,7 @@
     (function () {
         const SS_KEY = 'pytradingbot-backtest-report';
         let _pollId = null;
+        let _currentAllData = null;
 
         function _esc(s) {
             return String(s == null ? '—' : s)
@@ -2564,8 +2565,57 @@
             return `<span class="pill ${cls}" style="font-size:.72rem;">${_esc(s)}</span>`;
         }
 
+        function _renderStrategyDetail(name) {
+            if (!_currentAllData || !name) return;
+            const d = _currentAllData.all_strategies[name];
+            if (!d) return;
+            const container = document.getElementById('btStratDetailContainer');
+            if (!container) return;
+            container.innerHTML = '';
+            _renderSingleInto(container, d);
+        }
+
+        function _renderSingleInto(container, data) {
+            const s = data.stats || {};
+            const signals = data.signals || [];
+            const statsHtml = `
+                <div class="row mb-3">
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">Total Signals</div><div class="stat-value">${_esc(s.total_signals)}</div></div></div>
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">Score Range</div><div class="stat-value">${_esc(s.score_min)} – ${_esc(s.score_max)}</div></div></div>
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">Mean Score</div><div class="stat-value">${_esc(s.mean_score)}</div></div></div>
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">Mean RSI</div><div class="stat-value">${_esc(s.mean_rsi)}</div></div></div>
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">Win Rate</div><div class="stat-value" style="${s.win_rate>=50?'color:var(--green)':'color:var(--red)'}">${_esc(s.win_rate)}%</div></div></div>
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">Wins / Losses</div><div class="stat-value"><span style="color:var(--green)">${_esc(s.wins)}</span> / <span style="color:var(--red)">${_esc(s.losses)}</span></div></div></div>
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">Open / Undecided</div><div class="stat-value">${_esc(s.open)}</div></div></div>
+                    <div class="col-6 col-md-3 mb-2"><div class="stat-card"><div class="stat-label">W/L Ratio</div><div class="stat-value">${s.wl_ratio != null ? _esc(s.wl_ratio) : '—'}</div></div></div>
+                </div>`;
+            const sigRows = signals.map(r => `
+                <tr>
+                    <td style="white-space:nowrap;color:var(--muted);font-size:.76rem;">${_esc(r.Date)}</td>
+                    <td><span class="ticker">${_esc(r.Ticker)}</span></td>
+                    <td>${_esc(r.Score)}</td>
+                    <td>${_signalBadge(r.TD_Signal)}</td>
+                    <td style="font-size:.78rem;">${_esc(r.TD_Trend)}</td>
+                    <td>${_signalBadge(r.YF_Signal)}</td>
+                    <td style="font-size:.78rem;">${_esc(r.EMA_Cross)}</td>
+                    <td>${_esc(r.RSI != null ? _fmt(r.RSI, 1) : null)}</td>
+                    <td>${_esc(r.Change != null ? _fmt(r.Change, 2) : null)}</td>
+                    <td>${_esc(r.ATR != null ? _fmt(r.ATR, 4) : null)}</td>
+                    <td>${r.Entry != null ? '$'+_fmt(r.Entry,2) : '—'}</td>
+                    <td>${r.Stop_Loss != null ? '$'+_fmt(r.Stop_Loss,2) : '—'}</td>
+                    <td>${r.Take_Profit != null ? '$'+_fmt(r.Take_Profit,2) : '—'}</td>
+                    <td>${_esc(r.Risk_Reward != null ? _fmt(r.Risk_Reward, 2) : null)}</td>
+                    <td>${_fmtReturn(r.FWD_1D)}</td>
+                    <td>${_fmtReturn(r.FWD_3D)}</td>
+                    <td>${_fmtReturn(r.FWD_5D)}</td>
+                    <td>${_resultBadge(r.Result)}</td>
+                </tr>`).join('');
+            const sigHtml = sigRows ? `<div class="table-card mb-4"><div class="table-card-header"><span>🏆 Signals by Score</span><small>${_esc(signals.length)} rows</small></div><table class="table mb-0" style="font-size:.78rem;width:100%;"><thead><tr><th>Date</th><th>Ticker</th><th>Score</th><th>TD Signal</th><th>TD Trend</th><th>YF Signal</th><th>EMA Cross</th><th>RSI</th><th>Change%</th><th>ATR</th><th>Entry</th><th>Stop</th><th>Target</th><th>R:R</th><th>1D%</th><th>3D%</th><th>5D%</th><th>Result</th></tr></thead><tbody>${sigRows}</tbody></table></div>` : '';
+            container.innerHTML = `<h6 class="text-muted mb-3" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">${_esc(data.strategy)} — Detail</h6>${statsHtml}${sigHtml}`;
+        }
+
         /* ── main render ── */
-        function _render(data, finishedAt) {
+        function _render(data, finishedAt, selectedTs) {
             const c = document.getElementById('backtestContent');
             if (!c) return;
 
@@ -2593,14 +2643,21 @@
                 </tr>`;
                 }).join('');
                 const bestCard = best ? `<div class="stat-card mb-4" style="border-color:var(--green);"><div class="stat-label">Best Strategy (by win rate)</div><div class="stat-value" style="color:var(--green);font-size:1.4rem;">${_esc(best)}</div><div style="font-size:.78rem;color:var(--muted);margin-top:6px;">Paper-trade this strategy for best results.</div></div>` : '';
+                _currentAllData = data;
+                const stratOpts = Object.keys(data.all_strategies).map(n => `<option value="${_esc(n)}">${_esc(n)}</option>`).join('');
                 c.innerHTML = `
                 ${_inputCard()}
                 <h6 class="text-muted mb-3" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Strategy Comparison</h6>
                 ${bestCard}
                 <div class="table-card mb-4"><div class="table-card-header"><span>📊 Backtest Results — All Strategies</span><small>sorted by win rate</small></div><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Strategy</th><th>Signals</th><th>Win Rate</th><th>W / L</th><th>W/L Ratio</th><th>Mean Score</th><th>Mean RSI</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+                <div class="form-group mt-2"><label for="btStratDetail" class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">View Strategy Details</label><select id="btStratDetail" class="form-select form-select-sm" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;">${stratOpts}</select></div>
+                <div id="btStratDetailContainer"></div>
                 <div id="btLastScanned" class="text-muted" style="font-size:.75rem;margin-top:1rem;"></div>`;
+                const sel = document.getElementById('btStratDetail');
+                if (sel) { sel.value = best || Object.keys(data.all_strategies)[0]; sel.onchange = function(){ _renderStrategyDetail(this.value); }; _renderStrategyDetail(sel.value); }
                 _restoreLastScanned(finishedAt);
                 loadBacktestVersions();
+                if (selectedTs) { const v = document.getElementById('btVersion'); if (v) v.value = selectedTs; }
                 return;
             }
 
@@ -2691,6 +2748,7 @@
 
             _restoreLastScanned(finishedAt);
             loadBacktestVersions();
+            if (selectedTs) { const v = document.getElementById('btVersion'); if (v) v.value = selectedTs; }
         }
 
         function _inputCard(disabled) {
@@ -2796,7 +2854,7 @@
         window.loadBacktestVersion = function (ts) {
             if (!ts) return;
             fetch('/backtest/load?timestamp=' + encodeURIComponent(ts)).then(r => r.json()).then(d => {
-                if (d.result) _render(d.result, ts);
+                if (d.result) _render(d.result, ts, ts);
             }).catch(() => {});
         };
 
