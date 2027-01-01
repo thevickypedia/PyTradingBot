@@ -2656,8 +2656,7 @@
                 const sel = document.getElementById('btStratDetail');
                 if (sel) { sel.value = best || Object.keys(data.all_strategies)[0]; sel.onchange = function(){ _renderStrategyDetail(this.value); }; _renderStrategyDetail(sel.value); }
                 _restoreLastScanned(finishedAt);
-                loadBacktestVersions();
-                if (selectedTs) { const v = document.getElementById('btVersion'); if (v) v.value = selectedTs; }
+                loadBacktestVersions(selectedTs);
                 return;
             }
 
@@ -2747,8 +2746,7 @@
             }
 
             _restoreLastScanned(finishedAt);
-            loadBacktestVersions();
-            if (selectedTs) { const v = document.getElementById('btVersion'); if (v) v.value = selectedTs; }
+            loadBacktestVersions(selectedTs);
         }
 
         function _inputCard(disabled) {
@@ -2844,10 +2842,11 @@
             });
         }
 
-        function loadBacktestVersions() {
+        function loadBacktestVersions(selectedTs) {
             fetch('/backtest/versions').then(r => r.json()).then(d => {
                 _btVersionsData = d || {};
                 populateBtVersionDropdown();
+                if (selectedTs) { const v = document.getElementById('btVersion'); if (v) v.value = selectedTs; }
             }).catch(() => {});
         }
 
