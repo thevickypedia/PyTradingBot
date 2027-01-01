@@ -2656,6 +2656,7 @@
                 const sel = document.getElementById('btStratDetail');
                 if (sel) { sel.value = best || Object.keys(data.all_strategies)[0]; sel.onchange = function(){ _renderStrategyDetail(this.value); }; _renderStrategyDetail(sel.value); }
                 _restoreLastScanned(finishedAt);
+                if (_btVersionsData) populateBtVersionDropdown(selectedTs);
                 loadBacktestVersions(selectedTs);
                 return;
             }
@@ -2746,6 +2747,7 @@
             }
 
             _restoreLastScanned(finishedAt);
+            if (_btVersionsData) populateBtVersionDropdown(selectedTs);
             loadBacktestVersions(selectedTs);
         }
 
@@ -2757,6 +2759,19 @@
                 <div class="form-group mt-2"><label for="btVersion" class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Past Backtests</label><select id="btVersion" class="form-select form-select-sm" style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;" onchange="loadBacktestVersion(this.value)"><option value="">— select a past backtest —</option></select></div>
                 <div class="form-group mt-2"><label for="btStrategy" class="text-muted" style="font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;">Strategy</label><select id="btStrategy" class="form-select form-select-sm" ${dis} style="background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 12px;font-size:.84rem;outline:none;transition:border-color .15s,box-shadow .15s;width:100%;"><option value="all">✦ All Strategies (compare)</option><option value="bollinger_mean_reversion">Bollinger Mean Reversion</option><option value="momentum_breakout">Momentum Breakout</option><option value="rsi_oversold_bounce">RSI Oversold Bounce</option><option value="rsi_bollinger_combined">RSI + Bollinger Combined</option><option value="ema_crossover_volume">EMA Crossover with Volume</option><option value="macd_histogram_divergence">MACD Histogram Divergence</option><option value="volume_weighted_mean_reversion">Volume-Weighted Mean Reversion</option></select></div></div>
                 </div></div></div></div>`;
+        }
+
+        function _showBtLoading(msg) {
+            const c = document.getElementById('backtestContent');
+            if (!c) return;
+            c.innerHTML = `
+                ${_inputCard(true)}
+                <div class="scanning-state" style="min-height:200px;">
+                    <div class="spinner-border text-warning" style="width:2.5rem;height:2.5rem;"></div>
+                    <h5 class="mt-4" style="color:var(--yellow);">Loading…</h5>
+                    <p class="text-muted">${_esc(msg || 'Loading backtest results…')}</p>
+                </div>
+                <div id="btLastScanned" class="text-muted" style="font-size:.75rem;margin-top:1rem;"></div>`;
         }
 
         function _showScanning(tickers) {
@@ -2826,7 +2841,7 @@
 
         let _btVersionsData = null;
 
-        function populateBtVersionDropdown() {
+        function populateBtVersionDropdown(selectedTs) {
             const sel = document.getElementById('btVersion');
             if (!sel || !_btVersionsData) return;
             sel.innerHTML = '<option value="">— select a past backtest —</option>';
@@ -2840,21 +2855,34 @@
                     sel.appendChild(opt);
                 });
             });
+            if (selectedTs && sel.querySelector(`option[value="${selectedTs}"]`)) {
+                sel.value = selectedTs;
+            }
         }
 
         function loadBacktestVersions(selectedTs) {
+            if (_btVersionsData) {
+                populateBtVersionDropdown(selectedTs);
+                return;
+            }
             fetch('/backtest/versions').then(r => r.json()).then(d => {
                 _btVersionsData = d || {};
-                populateBtVersionDropdown();
-                if (selectedTs) { const v = document.getElementById('btVersion'); if (v) v.value = selectedTs; }
+                populateBtVersionDropdown(selectedTs);
             }).catch(() => {});
         }
 
         window.loadBacktestVersion = function (ts) {
             if (!ts) return;
+            const sel = document.getElementById('btVersion');
+            const curStrategy = document.getElementById('btStrategy')?.value || null;
+            // Show spinner immediately instead of stale content
+            _showBtLoading('Loading past backtest…');
             fetch('/backtest/load?timestamp=' + encodeURIComponent(ts)).then(r => r.json()).then(d => {
                 if (d.result) _render(d.result, ts, ts);
-            }).catch(() => {});
+            }).catch(() => {
+                _showIdle();
+                _showBtLoading('Failed to load that backtest.');
+            });
         };
 
         window.runBacktest = function () {
