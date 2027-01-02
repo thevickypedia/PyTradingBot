@@ -173,3 +173,15 @@ async def paper_history() -> JSONResponse:
             }
         )
     return JSONResponse({"sessions": result})
+
+async def paper_delete_session(request: Request) -> JSONResponse:
+    """Delete a paper trading session by ID."""
+    sid = request.path_params.get("session_id")
+    if not sid:
+        return JSONResponse({"ok": False, "error": "Missing session_id"}, status_code=400)
+    try:
+        paper_storage.delete_session(sid)
+        return JSONResponse({"ok": True})
+    except Exception as exc:
+        LOGGER.error("Failed to delete session %s: %s", sid, exc)
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=404)

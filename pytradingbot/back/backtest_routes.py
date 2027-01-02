@@ -159,7 +159,7 @@ def _run_backtest_sync(tickers: List[str], start_date: str, end_date: str, strat
         # the score and forward return it received under every strategy.
         all_tickers = set()
         for res in per_strategy.values():
-            for tk in (res.get("ticker_breakdown") or {}):
+            for tk in res.get("ticker_breakdown") or {}:
                 all_tickers.add(tk)
         matrix: Dict[str, Dict[str, Any]] = {}
         for ticker in sorted(all_tickers):

@@ -207,6 +207,13 @@ def get_routes() -> List[APIRoute]:
             include_in_schema=False,
             response_class=JSONResponse,
         ),
+        APIRoute(
+            path="/paper-trading/session/{session_id}",
+            endpoint=paper_routes.paper_delete_session,
+            methods=["DELETE"],
+            include_in_schema=False,
+            response_class=JSONResponse,
+        ),
     ]
 
 

@@ -44,10 +44,25 @@ STRATEGY_POOL: Dict[str, Callable] = {
 
 
 def register(name: str, fn: Callable) -> None:
+    """Register a strategy function.
+
+    Args:
+        name: Name of the strategy.
+        fn: Function to register.
+    """
     STRATEGY_POOL[name] = fn
 
 
 def get_strategy(name: str) -> Callable:
+    """Get a strategy function.
+
+    Args:
+        name: Name of the strategy.
+
+    Returns:
+        Callable:
+        Function that runs the strategy.
+    """
     return STRATEGY_POOL.get(name, STRATEGY_POOL.get("bollinger_mean_reversion"))
 
 

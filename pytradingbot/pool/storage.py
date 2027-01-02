@@ -310,3 +310,21 @@ def load_backtest(timestamp: str) -> Optional[Any]:
     except Exception as error:
         LOGGER.error("Failed to load backtest %s: %s", timestamp, error)
         return None
+
+
+def delete_session(session_id: str) -> None:
+    """Delete a paper trading session and its data."""
+    _ensure_schema()
+    try:
+        conn = sqlite3.connect(config.DB_PATH)
+        cursor = conn.cursor()
+        # Delete trades first (foreign key)
+        cursor.execute("DELETE FROM paper_trades WHERE session_id = ?", (session_id,))
+        # Delete the session
+        cursor.execute("DELETE FROM paper_sessions WHERE id = ?", (session_id,))
+        conn.commit()
+        conn.close()
+        LOGGER.info("Deleted paper session %s.", session_id)
+    except Exception as error:
+        LOGGER.error("Failed to delete session %s: %s", session_id, error)
+        raise

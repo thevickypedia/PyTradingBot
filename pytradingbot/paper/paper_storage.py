@@ -80,8 +80,8 @@ def save_session(session: Dict[str, Any]) -> None:
         c = conn.cursor()
         c.execute(
             "INSERT OR REPLACE INTO paper_sessions "
-            "(id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 session["id"],
                 session["risk_level"],
@@ -140,7 +140,8 @@ def get_active_session() -> Optional[Dict[str, Any]]:
         conn = sqlite3.connect(config.DB_PATH)
         c = conn.cursor()
         c.execute(
-            "SELECT id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy "
+            "SELECT "
+            "id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy "
             "FROM paper_sessions WHERE status = 'running' ORDER BY created_at DESC LIMIT 1"
         )
         row = c.fetchone()
@@ -251,7 +252,8 @@ def list_sessions() -> List[Dict[str, Any]]:
         conn = sqlite3.connect(config.DB_PATH)
         c = conn.cursor()
         c.execute(
-            "SELECT id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy "
+            "SELECT "
+            "id, risk_level, capital, status, started_at, ended_at, duration_days, final_pnl, final_capital, strategy "
             "FROM paper_sessions ORDER BY created_at DESC"
         )
         rows = c.fetchall()
